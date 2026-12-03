@@ -54,7 +54,12 @@
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
   button, input, select { font: inherit; color: inherit; }
-  button { cursor: pointer; }
+  button { cursor: pointer; touch-action: manipulation; }   /* no double-tap zoom: a quick double tap must not toggle a goal twice */
+  .activity { margin: 0 0 12px; font-size: .85rem; }
+  .activity summary { cursor: pointer; color: var(--muted); min-height: 32px; display: flex; align-items: center; }
+  .activity ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+  .activity li { color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; }
+  .activity li b { color: var(--ink); font-weight: 600; }
   .wrap { max-width: 640px; margin: 0 auto; padding: 0 16px; }
 
   /* Hero */
@@ -407,6 +412,10 @@
       <button class="btn" id="importBtn">Import backup</button>
     </div>
     <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+    <details class="activity" id="activity">
+      <summary>Recent weekly changes</summary>
+      <ul id="activityList"></ul>
+    </details>
     <div class="sheet-actions">
       <button class="btn danger" id="resetBtn">Erase everything</button>
       <button class="btn primary" id="settingsDone">Done</button>
@@ -828,8 +837,9 @@
     const k = b.dataset.k;
     const cur = (g.weeks && g.weeks[k]) || 0;
     const next = cur >= g.perWeek ? 0 : cur + 1;
-    g.weeks = g.weeks || {};
-    if (next > 0) g.weeks[k] = next; else delete g.weeks[k];
+    // Wrapping back to none removes logged sessions: ask first, so a stray tap can't wipe a week.
+    if (next === 0 && cur > 0 && !confirm(`Clear ${g.title} for the week of ${fmtDate(k)}?`)) return;
+    setWeek(g, k, next, 'history');
     touch(g);
     save();
     render();
@@ -852,6 +862,28 @@
   /* ---------- goal actions ---------- */
   const find = (id) => state.goals.find((g) => g.id === id);
 
+  // Every change to a weekly goal's sessions (yours, or arriving by sync) is noted on this
+  // device, newest first, and shown in Settings → "Recent weekly changes".
+  const ACT_KEY = 'winter-goals-activity';
+  const readAct = () => { try { const a = JSON.parse(localStorage.getItem(ACT_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  function logAct(g, k, from, to, src) {
+    try { localStorage.setItem(ACT_KEY, JSON.stringify([{ t: Date.now(), g: g.title, k, from, to, src }, ...readAct()].slice(0, 40))); } catch (e) { /* ignore */ }
+  }
+  function renderActivity() {
+    const src = { card: 'you tapped it', history: 'you tapped it in Season history', sync: 'came in from sync' };
+    const items = readAct().filter((a) => a && validKey(a.k));
+    $('#activityList').innerHTML = items.length
+      ? items.map((a) => `<li><b>${esc(a.g)}</b>, week of ${esc(fmtDate(a.k))}: ${Number(a.from) || 0} → ${Number(a.to) || 0}<br>${esc(new Date(a.t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} · ${esc(src[a.src] || 'changed')}</li>`).join('')
+      : '<li>Nothing yet. Changes to your weekly goals will be listed here.</li>';
+  }
+  // Set how many sessions a weekly goal has in the week starting `k` (caller then touches + saves).
+  function setWeek(g, k, next, src) {
+    g.weeks = g.weeks || {};
+    const from = g.weeks[k] || 0;
+    if (next > 0) g.weeks[k] = next; else delete g.weeks[k];
+    if (from !== next) logAct(g, k, from, next, src);
+  }
+
   function celebrateIfComplete(g, before) {
     if (g.type !== 'habit' && before < 1 && pct(g) >= 1) toast(isWeekly(g) ? '✅ Done for this week!' : '🎉 Goal complete!');
   }
@@ -870,10 +902,11 @@
     if (a === 'toggle') g.done = !g.done;
     else if (a === 'wk') {
       // Tap session n: fills sessions 1..n; tapping the last filled one steps back by one.
-      g.weeks = g.weeks || {};
-      const k = weekKey(), n = Number(btn.dataset.n), cur = g.weeks[k] || 0;
+      const k = weekKey(), n = Number(btn.dataset.n), cur = (g.weeks && g.weeks[k]) || 0;
       const next = cur === n ? n - 1 : n;
-      if (next > 0) g.weeks[k] = next; else delete g.weeks[k];
+      // Removing a session asks first, so a stray tap can't quietly un-log it.
+      if (next < cur && !confirm(`Mark ${g.title} as not done this week?`)) return;
+      setWeek(g, k, next, 'card');
     }
     else if (a === 'inc') g.value = Math.round(((g.value || 0) + (g.step || 1)) * 1000) / 1000;
     else if (a === 'dec') g.value = Math.max(0, Math.round(((g.value || 0) - (g.step || 1)) * 1000) / 1000);
@@ -982,6 +1015,7 @@
     $('#sStart').value = state.season.start;
     $('#sEnd').value = state.season.end;
     renderSync();
+    renderActivity();
     settings.showModal();
   });
   function applySeason() {
@@ -1077,6 +1111,15 @@
   function adopt(doc) {
     const next = normState(doc);
     if (JSON.stringify(next) === JSON.stringify(state)) return;
+    // Note any weekly sessions that sync added or removed, so a mystery change can be traced.
+    for (const ng of next.goals) {
+      const og = find(ng.id);
+      if (!og || !isWeekly(ng)) continue;
+      for (const k of new Set([...Object.keys(og.weeks || {}), ...Object.keys(ng.weeks || {})])) {
+        const from = (og.weeks && og.weeks[k]) || 0, to = ng.weeks[k] || 0;
+        if (from !== to) logAct(ng, k, from, to, 'sync');
+      }
+    }
     state = next;
     persist();
     render();

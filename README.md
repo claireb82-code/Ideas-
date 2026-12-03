@@ -17,7 +17,7 @@ A mobile-friendly web app for tracking your goals over the winter season: one-of
 **Every week** (its own section above the winter goals)
 
 - Standing routine items such as **Strength session**, **Zwift** and **Swim** that reset every Monday (weeks run Monday–Sunday).
-- Each can be once a week or several times a week. Tap to tick off a session, tap again to undo.
+- Each can be once a week or several times a week. Tap to tick off a session; tap again to undo (it asks first, so a stray tap can't un-log it).
 - A 🔥 week streak and a strip of the last 8 weeks on every card.
 
 **Season history** (the 📅 button under the weekly goals)
@@ -53,6 +53,7 @@ How changes are combined: each goal syncs on its own and the newest edit wins. D
 ## Backups and restoring
 
 - **Weekly restore points:** with sync on, the first time your goals change each week the server saves a copy of how they were just before that change, and keeps the latest 8 (about two months). Restore one from **Settings → Restore an earlier version**. A restore replaces your goals on all synced devices.
+- **Recent weekly changes:** **Settings → Recent weekly changes** lists the latest changes to your weekly goals on this device and whether you made them or they arrived by sync, handy if a session ever looks wrong.
 - **Your own copy:** **Settings → Export backup** downloads a JSON file, and **Import backup** loads one back. Worth doing now and then, since it doesn't depend on the cloud store or your sync code.
 
 ## Good to know
