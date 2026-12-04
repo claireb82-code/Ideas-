@@ -1,6 +1,6 @@
 # Klosters weather and ride-day dashboard
 
-A public page that shows forecasts for Klosters from several public sources side by side (no master forecast),
+A public page that shows forecasts for Klosters from several public sources side by side (no single master forecast; the ride-day result is the median of all sources),
 a ride-day score per source, the SLF avalanche bulletin (region CH-5111, Northern Prättigau) and an accuracy log
 scored against measured snow depth at the SLF stations Madrisa (KLO2) and Gatschiefer (KLO3). No logins anywhere.
 
