@@ -48,6 +48,9 @@
   .kd-num { font-family: var(--serif); font-weight: 400; font-size: var(--fs-title); font-variant-numeric: tabular-nums; margin: 0; line-height: 1.2; }
   .kd-num small { font-family: var(--sans); font-size: var(--fs-cap); color: var(--color-fg-muted); }
   .kd-cap { color: var(--color-fg-muted); font-size: var(--fs-cap); margin: var(--gap-xs) 0 0; }
+  .kd-today { margin-bottom: var(--gap-md); }
+  .kd-todayrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-lg); margin: var(--gap-xs) 0; }
+  .kd-bigscore { font-size: calc(var(--fs-title) * 2); line-height: 1; }
   .kd-pick { border-top: 4px solid var(--color-ok); }
   .kd-pick::before { display: none; }
   .kd-pick .kd-num { font-size: calc(var(--fs-title) * 1.1); }
@@ -119,11 +122,12 @@
 
   <section id="ride-section">
     <h2 id="ride">When to ride</h2>
+    <div id="today"></div>
     <div class="kd-cards" id="picks"></div>
     <p class="kd-note" id="picknote"></p>
     <p class="kd-key" id="ridekey"></p>
     <div class="kd-chart" id="ridechart">—</div>
-    <p class="kd-note" style="margin: var(--gap-sm) 0 0">Each dot is one source's rating for that day. The soft bar runs from the lowest to the highest. Click a day to open the table with the detail behind each score. Click it again to close.</p>
+    <p class="kd-note" style="margin: var(--gap-sm) 0 0">Each bar is the combined ride-day rating for that day, the median of every forecast's own rating. The dots are the individual sources, so you can see how far they disagree. Click a day to open the table with the detail behind each score. Click it again to close.</p>
     <button type="button" class="kd-btn" id="ridetoggle" aria-controls="ridedetail">Show the day table</button>
     <ul class="kd-types">
       <li><b>Bluebird powder</b>: sunshine after fresh snow, 5 cm or more in the last two days (your ideal)</li>
@@ -269,23 +273,26 @@
     for (var i = 0; i < ds.length; i++) { var d = dayOf(s, ds[i]); if (!d || d.snow_cm == null) return null; tot += d.snow_cm; }
     return Math.round(tot * 10) / 10;
   }
+  function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); var m = a.length >> 1; return a.length ? (a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) : null; }
+  // the combined result for one day: the median of every source's own rating, with the spread shown
+  function consensus(d) {
+    var rs = [], ds_ = [];
+    srcs().forEach(function (s) { var x = dayOf(s, d); if (x && x.ride) { rs.push(x.ride); ds_.push(x); } });
+    if (!rs.length) return null;
+    var sc = rs.map(function (r) { return r.score; }), counts = {};
+    rs.forEach(function (r) { counts[r.type] = (counts[r.type] || 0) + 1; });
+    var type = Object.keys(counts).sort(function (x, y) { return counts[y] - counts[x]; })[0];
+    function med(f) { var v = ds_.map(f).filter(function (q) { return q != null; }); return v.length ? median(v) : null; }
+    return { date: d, n: rs.length, score: r0(median(sc)), lo: Math.min.apply(null, sc), hi: Math.max.apply(null, sc), good: sc.filter(function (v) { return v >= 60; }).length,
+      type: type, typeN: counts[type], fresh: med(function (x) { return x.ride.fresh_cm; }), sun: med(function (x) { return x.sun_pct; }),
+      wind: med(function (x) { return x.wind_kmh; }), gust: med(function (x) { return x.gust_kmh; }), tmax: med(function (x) { return x.tmax_c; }) };
+  }
   function votes(ds) {
-    // each source votes for its own best day; ties go to the higher average score
-    var tally = {}, types = {};
-    srcs().forEach(function (s) {
-      var best = null;
-      ds.forEach(function (d) { var x = dayOf(s, d); if (x && x.ride && (!best || x.ride.score > best.score)) best = { date: d, score: x.ride.score, type: x.ride.type }; });
-      if (best) { (tally[best.date] = tally[best.date] || []).push(s); (types[best.date] = types[best.date] || []).push(best.type); }
-    });
-    var list = Object.keys(tally).map(function (d) {
-      var sc = srcs().map(function (s) { var x = dayOf(s, d); return x && x.ride ? x.ride.score : null; }).filter(function (v) { return v != null; });
-      var counts = {}; types[d].forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
-      var type = Object.keys(counts).sort(function (a, c) { return counts[c] - counts[a]; })[0];
-      return { date: d, n: tally[d].length, type: type, lo: Math.min.apply(null, sc), hi: Math.max.apply(null, sc), mean: sc.reduce(function (a, c) { return a + c; }, 0) / sc.length };
-    });
-    list.sort(function (a, c) { return c.n - a.n || c.mean - a.mean; });
+    var list = ds.map(consensus).filter(Boolean);
+    list.sort(function (x, y) { return y.score - x.score || y.good - x.good; });
     return list;
   }
+  function verdict(score) { return score >= 60 ? ['Good day to ride', 'var(--color-ok)'] : score >= 40 ? ['Mixed day', 'var(--chart-muted)'] : ['Poor day to ride', 'var(--color-bad)']; }
   function withRide(ds) { return srcs().filter(function (s) { return ds.some(function (d) { var x = dayOf(s, d); return x && x.ride; }); }).length; }
 
   function renderTake() {
@@ -296,9 +303,33 @@
       tot.sort(function (a, c) { return a.v - c.v; });
       parts.push('Over the next 7 days the sources expect between ', b(tot[0].v + ' cm'), ' and ', b(tot[tot.length - 1].v + ' cm'), ' of snow in total (', tot.length + ' sources with all 7 days). ');
     }
-    if (v.length) parts.push('Most sources, ', b(v[0].n + ' of ' + withRide(ds7)), ', rate ', b(dayName(v[0].date)), ' the best day to ride (mostly ', b(v[0].type), ').');
+    if (v.length) parts.push('Looking at all the forecasts, ', b(dayName(v[0].date)), ' is the best day to ride: a median score of ', b(v[0].score), ', with ', b(v[0].good + ' of ' + v[0].n), ' forecasts rating it 60 or more (mostly ', b(v[0].type), ').');
     if (!parts.length) parts.push('No source has enough data for a rating yet.');
     sentence(t, parts);
+  }
+
+  function renderToday() {
+    var box = $('today'); clear(box);
+    var d = state.latest.local_date, c = consensus(d);
+    if (!c) { return; }
+    var v = verdict(c.score), n = srcs().length;
+    var card = h('div', { class: 'kd-card kd-today' });
+    card.style.setProperty('--accent', v[1]);
+    card.appendChild(h('p', { class: 'kd-lab', text: 'Ride today, ' + dayName(d) + ': when I look at all ' + c.n + ' forecasts, this is the result' }));
+    card.appendChild(h('div', { class: 'kd-todayrow' }, [
+      h('p', { class: 'kd-num kd-bigscore' }, [String(c.score), h('small', { text: ' / 100' })]),
+      h('div', {}, [
+        h('p', { class: 'kd-num', style: 'font-size: var(--fs-heading)', text: v[0] + ': ' + c.type }),
+        h('p', { class: 'kd-cap', text: c.good + ' of ' + c.n + ' forecasts rate it 60 or more. Individual scores run from ' + c.lo + ' to ' + c.hi + '.' + (c.n < n ? ' ' + (n - c.n) + ' sources have no rating for today.' : '') })
+      ])
+    ]));
+    var bits = [];
+    if (c.fresh != null) bits.push('fresh snow in the last 24 h: ' + (Math.round(c.fresh * 10) / 10) + ' cm');
+    if (c.sun != null) bits.push('sun: ' + r0(c.sun) + '%');
+    if (c.tmax != null) bits.push('high: ' + r0(c.tmax) + ' °C');
+    if (c.wind != null) bits.push('wind: ' + r0(c.wind) + (c.gust != null ? ' (gusts ' + r0(c.gust) + ')' : '') + ' km/h');
+    card.appendChild(h('p', { class: 'kd-cap', text: 'Median across the forecasts: ' + bits.join(', ') + '.' }));
+    box.appendChild(card);
   }
 
   function renderPicks() {
@@ -309,22 +340,18 @@
       if (extra) c.appendChild(h('p', { class: 'kd-cap', text: extra }));
       box.appendChild(c);
     }
-    function why(x) { return x.n + ' of ' + total + ' sources pick it. Scores run from ' + x.lo + ' to ' + x.hi + '.'; }
-    if (v[0]) card('Best day in the next 7 days', dayName(v[0].date), v[0].type + ', most often', why(v[0])); else card('Best day in the next 7 days', '—', '');
-    if (v[1]) card('Runner-up this week', dayName(v[1].date), v[1].type + ', most often', why(v[1])); else card('Runner-up this week', '—', 'No second favourite: the sources agree.');
+    function why(x) { return 'Median score ' + x.score + ' across ' + x.n + ' forecasts, from ' + x.lo + ' to ' + x.hi + '.'; }
+    if (v[0]) card('Best day in the next 7 days', dayName(v[0].date), v[0].type + ', across all forecasts', why(v[0])); else card('Best day in the next 7 days', '—', '');
+    if (v[1]) card('Runner-up this week', dayName(v[1].date), v[1].type + ', across all forecasts', why(v[1])); else card('Runner-up this week', '—', 'No other day with a rating yet.');
     var dream = [];
-    all.slice(1).forEach(function (d) {
-      var n = srcs().filter(function (s) { var x = dayOf(s, d); return x && x.ride && x.ride.type === 'Bluebird powder'; }).length;
-      if (n) dream.push(dayName(d) + ' (' + n + ')');
-    });
-    var dc = h('div', { class: 'kd-card kd-pick' }, [h('p', { class: 'kd-lab', text: 'Your dream day: sunshine after fresh snow' }), h('p', { class: 'kd-num', style: 'font-size: var(--fs-heading)', text: dream.length ? dream.join(', ') : 'None in the next 16 days' }), h('p', { class: 'kd-cap', text: 'bluebird powder days, with the number of sources that call it in brackets' })]);
+    all.slice(1).forEach(function (d) { var c = consensus(d); if (c && c.type === 'Bluebird powder') dream.push(dayName(d) + ' (' + c.typeN + ' of ' + c.n + ')'); });
+    var dc = h('div', { class: 'kd-card kd-pick' }, [h('p', { class: 'kd-lab', text: 'Your dream day: sunshine after fresh snow' }), h('p', { class: 'kd-num', style: 'font-size: var(--fs-heading)', text: dream.length ? dream.join(', ') : 'None in the next 16 days' }), h('p', { class: 'kd-cap', text: 'bluebird powder days across all forecasts, with how many forecasts call it' })]);
     box.appendChild(dc);
     var far = votes(all.slice(7));
     if (far[0]) {
-      var cnt = srcs().filter(function (s) { var x = dayOf(s, far[0].date); return x && x.ride; }).length;
-      card('Best day beyond a week', dayName(far[0].date), far[0].type + ', most often', 'Only ' + cnt + ' of ' + srcs().length + ' sources cover this day, so it is a lean, not a forecast.');
+      card('Best day beyond a week', dayName(far[0].date), far[0].type + ', across all forecasts', 'Median score ' + far[0].score + ', but only ' + far[0].n + ' of ' + srcs().length + ' forecasts cover this day, so it is a lean, not a forecast.');
     } else card('Best day beyond a week', '—', 'Fewer than a week of data so far.');
-    $('picknote').textContent = 'A day more than about a week out is a lean, not a forecast: the picks beyond ' + dayName(ds7[ds7.length - 1] || state.latest.local_date) + ' firm up or fall away as the models update. Every pick counts the sources that rate that day best.';
+    $('picknote').textContent = 'A day more than about a week out is a lean, not a forecast: the picks beyond ' + dayName(ds7[ds7.length - 1] || state.latest.local_date) + ' firm up or fall away as the models update. Each pick is the median of every own-source rating for that day.';
   }
 
   function renderGlance() {
@@ -373,7 +400,7 @@
   }
   function marker(kind, x, y, color, r) {
     if (kind === 'dia') return sv('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, transform: 'rotate(45 ' + x + ' ' + y + ')', fill: color, opacity: 0.9 });
-    return sv('circle', { cx: x, cy: y, r: r, fill: color, opacity: 0.9 });
+    return sv('circle', { cx: x, cy: y, r: r, fill: color, opacity: 0.9, stroke: 'var(--color-panel)', 'stroke-width': 0.8 });
   }
 
   // opts: value(source, date) -> number|null; unit; domain [lo,hi] or null; zero line; bands; fmt
@@ -401,13 +428,21 @@
       var cx = X(i), pts = [];
       list.forEach(function (s, k) { var v = o.value(s, d); if (v != null) pts.push({ s: s, v: v, k: k }); });
       if (state.day === d && o.pick) svg.appendChild(sv('rect', { x: cx - step / 2 + 1, width: step - 2, y: m.t, height: H - m.b - m.t, fill: 'var(--color-ok)', opacity: 0.1, rx: 4 }));
-      if (pts.length > 1) {
+      if (o.bars) {
+        var bv = o.bars(d);
+        if (bv != null) {
+          var bw = Math.min(34, step * 0.62);
+          svg.appendChild(sv('rect', { x: cx - bw / 2, y: Y(bv), width: bw, height: Math.max(1, Y(0) - Y(bv)), rx: 3, fill: bv >= 60 ? 'var(--color-ok)' : bv >= 40 ? 'var(--chart-muted)' : 'var(--color-bad)', opacity: 0.85 }));
+          if (!narrow) svg.appendChild(sv('text', { x: cx, y: Y(bv) - 5, 'text-anchor': 'middle', fill: 'var(--color-fg)', 'font-size': 12, 'font-weight': 600 }, String(bv)));
+        }
+      }
+      if (pts.length > 1 && !o.bars) {
         var mn = Math.min.apply(null, pts.map(function (p) { return p.v; })), mx = Math.max.apply(null, pts.map(function (p) { return p.v; }));
         svg.appendChild(sv('rect', { x: cx - 3, width: 6, y: Y(mx), height: Math.max(2, Y(mn) - Y(mx)), rx: 3, fill: 'var(--chart-muted)', opacity: 0.35 }));
       }
       pts.forEach(function (p) {
         var jit = ((p.k % 5) - 2) * Math.min(5, step / 7);
-        svg.appendChild(marker(o.estimated && o.estimated(p.s) ? 'dia' : 'dot', cx + jit, Y(p.v), COLOR[p.s.group], narrow ? 2.6 : 3.4));
+        svg.appendChild(marker(o.estimated && o.estimated(p.s) ? 'dia' : 'dot', cx + jit, Y(p.v), COLOR[p.s.group], o.bars ? 2.2 : narrow ? 2.6 : 3.4));
       });
       // x labels: weekday, day number, month on the first column and the 1st
       var wk = isWeekend(d), t = sv('text', { 'text-anchor': 'middle', fill: 'var(--text-secondary)', 'font-size': 12, 'font-weight': wk ? 700 : 400 });
@@ -424,6 +459,7 @@
       r.addEventListener('pointermove', function (ev) {
         var box = el.getBoundingClientRect(); clear(t);
         t.appendChild(h('b', { text: dayName(c.d) }));
+        if (o.bars) { var mv = o.bars(c.d), cc = consensus(c.d); if (mv != null) t.appendChild(h('div', {}, [h('b', { text: 'All forecasts: ' }), mv + ' (' + cc.type + ')'])); }
         var order = c.pts.slice().sort(function (a, z) { return z.v - a.v; });
         order.forEach(function (p) {
           var row = h('div'); var sw = h('span', { style: 'display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:' + COLOR[p.s.group] });
@@ -447,9 +483,10 @@
   }
 
   function renderCharts() {
-    legend('ridekey', [h('span', { class: 'pill' }, [h('i', { class: 'kd-sw ok' }), 'Green band: 60 or more']), h('span', { class: 'pill' }, [h('i', { class: 'kd-sw mid' }), 'Middle: 40 to 59']), h('span', { class: 'pill' }, [h('i', { class: 'kd-sw low' }), 'Red band: under 40']), 'ride-day rating out of 100, per source and day; bold days are weekends']);
+    legend('ridekey', [h('span', { class: 'pill' }, [h('i', { class: 'kd-sw ok' }), 'Score 60 or more']), h('span', { class: 'pill' }, [h('i', { class: 'kd-sw mid' }), '40 to 59']), h('span', { class: 'pill' }, [h('i', { class: 'kd-sw low' }), 'Under 40']), 'bars: the combined rating, the median of all forecasts; dots: each source; bold days are weekends']);
     strip($('ridechart'), {
       label: 'Ride-day rating per source and day', height: 290, domain: [0, 100], pick: pickDay,
+      bars: function (d) { var c = consensus(d); return c ? c.score : null; },
       bands: [{ from: 60, to: 100, color: 'var(--color-ok)' }, { from: 0, to: 40, color: 'var(--color-bad)' }],
       value: function (s, d) { var x = dayOf(s, d); return x && x.ride ? x.ride.score : null; },
       fmt: function (v, s, d) { var x = dayOf(s, d); return v + ' (' + x.ride.type + ', ' + x.ride.fresh_cm + ' cm in 24 h)'; }
@@ -479,6 +516,8 @@
     $('detail-h').textContent = dayName(state.day) + ' in detail';
     var thead = $('detail').querySelector('thead'), tbody = $('detail').querySelector('tbody'); clear(thead); clear(tbody);
     thead.appendChild(h('tr', {}, ['Source', 'Type of day', 'Score', 'Snow (cm)', 'Snow, last 24 h', 'High / low (°C)', 'Freezing level (m)', 'Sun (%)', 'Wind / gusts (km/h)'].map(function (c) { return h('th', { text: c }); })));
+    var cs = consensus(state.day);
+    if (cs) tbody.appendChild(h('tr', { style: 'font-weight:600' }, [h('td', { text: 'All forecasts (median of ' + cs.n + ')' }), h('td', { text: cs.type }), h('td', { text: String(cs.score) }), h('td', { text: '–' }), h('td', { text: cs.fresh == null ? '–' : String(Math.round(cs.fresh * 10) / 10) }), h('td', { text: cs.tmax == null ? '–' : r0(cs.tmax) + ' high' }), h('td', { text: '–' }), h('td', { text: cs.sun == null ? '–' : r0(cs.sun) + '%' }), h('td', { text: cs.wind == null ? '–' : r0(cs.wind) + (cs.gust != null ? ' / ' + r0(cs.gust) : '') })]));
     srcs().forEach(function (s) {
       var d = dayOf(s, state.day); if (!d) return; var r = d.ride;
       var sc = h('td', { text: r ? String(r.score) : '–' }); if (r && r.partial) sc.style.textDecoration = 'underline dotted';
@@ -530,6 +569,11 @@
     });
     thead.appendChild(hr);
     var vals = {};
+    if (state.metric === 'ride') {
+      var cr = h('tr', { style: 'font-weight:600' }, [h('td', {}, ['All forecasts', h('small', { text: 'median of every source' })])]);
+      ds.forEach(function (d) { var c = consensus(d); cr.appendChild(c ? h('td', { class: c.score >= 60 ? 'ok' : c.score >= 40 ? 'mid' : 'low', text: String(c.score), title: c.type + '. ' + c.good + ' of ' + c.n + ' forecasts rate it 60 or more.' }) : h('td', { class: 'na', text: '–' })); });
+      tbody.appendChild(cr);
+    }
     GROUPS.forEach(function (g) {
       var list = srcs().filter(function (s) { return s.group === g[0]; }); if (!list.length) return;
       tbody.appendChild(h('tr', { class: 'grp' }, [h('td', { colspan: String(ds.length + 1), text: g[1] })]));
@@ -601,7 +645,7 @@
   }
 
   /* ---------- setup ---------- */
-  function renderAll() { renderTake(); renderPicks(); renderGlance(); renderCharts(); renderDetail(); renderSlf(); renderMatrix(); renderAccuracy(); }
+  function renderAll() { renderTake(); renderToday(); renderPicks(); renderGlance(); renderCharts(); renderDetail(); renderSlf(); renderMatrix(); renderAccuracy(); }
 
   function init() {
     var tabs = $('tabs');

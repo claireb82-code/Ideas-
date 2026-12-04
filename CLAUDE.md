@@ -8,7 +8,7 @@ See `README.md` for layout, sources, the ride-day score and the accuracy log.
 
 ## Rules
 - Never add sources that need a login or sign-in (Snow-Forecast, WePowder): do not work around that.
-- Show sources side by side; there is no master forecast.
+- Show sources side by side. The ride-day result is the median of every source's own score (one combined rating per day, like the older artifact), always shown with the range and the individual dots; no single source is master.
 - Do not modify the older Claude artifact "Klosters Forecast Duel" or the scheduled tasks "Klosters forecast refresh", "Klosters refresh catch-up" and "Klosters official data refresh (cloud)".
 - Ask the user before deploying, adding domains, adding env vars or doing anything public. Preview deployments are disabled on the Vercel project; production deploys from `main`.
 
