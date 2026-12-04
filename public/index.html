@@ -3,335 +3,634 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Klosters weather and ride days</title>
-<meta name="description" content="Forecasts for Klosters from several public sources side by side, a ride-day score, the SLF avalanche bulletin and a forecast accuracy log.">
+<title>Klosters forecast dashboard</title>
+<meta name="description" content="Forecasts for Klosters from several public sources side by side, a ride-day rating, the SLF avalanche bulletin and a forecast accuracy log.">
 <style>
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --ink: #1b2430; --muted: #5d6877; --line: #dde2e8;
-    --accent: #1f5fae; --ok: #2f8f5b; --ok-bg: #dff3e7; --mid: #a8741a; --mid-bg: #fbf0d6; --low: #6b7480; --low-bg: #eceff2;
-    --snow: #2b6cb0; --warn: #b4501a;
+    --color-bg: #faf9f5; --color-panel: #ffffff; --color-border-line: #e6e2d6; --color-fg: #1f1e1d; --color-fg-muted: #6f6b63;
+    --color-ok: #3f8a5a; --color-warn: #c46a2a; --color-bad: #b84a3a;
+    --c0: #d97757; --c1: #5f93c7; --c2: #788c5d;
+    --chart-muted: #b4b1a6; --chart-grid: #ece9de; --chart-axis: #b4b1a6; --chart-ref: #8a877f;
+    --text-secondary: #55524b; --popover: #ffffff; --shadow-popover: 0 6px 18px rgba(0,0,0,.14);
+    --radius: 10px; --serif: "Anthropic Serif", "Tiempos Text", ui-serif, Georgia, "Times New Roman", serif;
+    --sans: "Anthropic Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --fs-title: 28px; --fs-heading: 19px; --fs-body: 15px; --fs-cap: 13px;
+    --gap-xs: 4px; --gap-sm: 8px; --gap-md: 14px; --gap-lg: 22px; --gap-xl: 34px;
+    --pad-sm: 6px; --pad-md: 10px; --pad-lg: 16px; --pad-xl: 28px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12171d; --card: #1a2129; --ink: #e6ebf1; --muted: #9aa6b4; --line: #2b3541;
-      --accent: #6aa7ec; --ok: #5fcf93; --ok-bg: #1d3a2b; --mid: #e0b45a; --mid-bg: #3b3220; --low: #a1abb8; --low-bg: #242c35;
-      --snow: #7db4f0; --warn: #f09a63;
+      --color-bg: #1f1e1d; --color-panel: #2a2927; --color-border-line: #3d3b37; --color-fg: #f0eee6; --color-fg-muted: #b0aea5;
+      --color-ok: #6fc28c; --color-warn: #e59a5c; --color-bad: #e2766a;
+      --c0: #e8896b; --c1: #7fb0e0; --c2: #9db37b;
+      --chart-muted: #6d6a63; --chart-grid: #383632; --chart-axis: #6d6a63; --chart-ref: #9a978f;
+      --text-secondary: #c9c6bb; --popover: #34322f; --shadow-popover: 0 6px 18px rgba(0,0,0,.5);
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 1.6rem; margin: 0 0 4px; }
-  h2 { font-size: 1.2rem; margin: 32px 0 8px; }
-  p { margin: 6px 0; }
-  .muted { color: var(--muted); }
-  .small { font-size: 0.85rem; }
-  .banner { background: var(--mid-bg); border: 1px solid var(--mid); color: var(--ink); padding: 8px 12px; border-radius: 8px; margin: 12px 0; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
-  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:focus-visible, th[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th, td { padding: 6px 8px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  thead th { position: sticky; top: 0; background: var(--card); font-weight: 600; cursor: pointer; }
-  thead th.sel { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
-  th.rowh, td.rowh { text-align: left; position: sticky; left: 0; background: var(--card); min-width: 220px; max-width: 260px; white-space: normal; z-index: 1; }
-  td.rowh .sub { display: block; color: var(--muted); font-size: 0.8rem; }
-  tr.group td { background: var(--low-bg); text-align: left; font-weight: 600; font-size: 0.85rem; color: var(--muted); }
-  tr.spread td { color: var(--muted); font-style: italic; }
-  td.ok { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
-  td.mid { background: var(--mid-bg); color: var(--mid); font-weight: 600; }
-  td.low { background: var(--low-bg); color: var(--low); }
-  td.na { color: var(--muted); }
-  td.snow1 { background: color-mix(in srgb, var(--snow) 14%, transparent); }
-  td.snow2 { background: color-mix(in srgb, var(--snow) 30%, transparent); font-weight: 600; }
-  td.snow3 { background: color-mix(in srgb, var(--snow) 50%, transparent); font-weight: 700; }
-  .stale { color: var(--warn); font-size: 0.8rem; }
-  .key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); margin: 8px 0; }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-  .lvl { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; color: #1b2430; }
+  html { background: var(--color-bg); }
+  body { margin: 0; background: var(--color-bg); color: var(--color-fg); font: var(--fs-body)/1.5 var(--sans); }
+  .kd { max-width: 1040px; margin: 0 auto; padding: var(--pad-lg) 16px var(--pad-xl); }
+  .kd h1 { font-family: var(--serif); font-weight: 400; font-size: calc(var(--fs-title) * 1.25); letter-spacing: -0.01em; margin: 0 0 var(--gap-xs); line-height: 1.15; }
+  .kd h2 { display: flex; align-items: center; gap: var(--gap-sm); font-size: var(--fs-heading); font-weight: 500; margin: calc(var(--gap-xl) * 1.4) 0 var(--gap-xs); }
+  .kd h2::before { content: ""; width: 4px; height: 1.1em; border-radius: 2px; background: var(--color-fg-muted); opacity: .55; }
+  .kd p { margin: 0 0 var(--gap-sm); }
+  .kd > header { padding: var(--pad-lg) var(--pad-lg) var(--pad-md); margin-bottom: var(--gap-lg); border-radius: calc(var(--radius) * 1.5); border: 1px solid var(--color-border-line); background: linear-gradient(135deg, var(--color-panel), var(--color-bg)); }
+  .kd-sub { color: var(--color-fg-muted); font-size: var(--fs-cap); }
+  .kd-take { font-size: var(--fs-heading); line-height: 1.45; margin: var(--gap-md) 0 var(--gap-sm); padding-left: var(--pad-md); border-left: 3px solid var(--color-border-line); }
+  .kd-take b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kd-banner { background: color-mix(in srgb, var(--color-warn) 14%, var(--color-panel)); border: 1px solid var(--color-warn); border-radius: var(--radius); padding: var(--pad-md) var(--pad-lg); margin: 0 0 var(--gap-md); font-size: var(--fs-cap); }
+  .kd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--gap-md); margin-bottom: var(--gap-md); }
+  .kd-card { position: relative; overflow: hidden; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--radius); padding: var(--pad-lg); min-width: 0; box-shadow: 0 1px 2px rgba(0,0,0,.04); transition: transform .15s ease, box-shadow .15s ease; }
+  .kd-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--accent, var(--color-border-line)); }
+  @media (prefers-reduced-motion: no-preference) { .kd-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.08); } }
+  .kd-lab { color: var(--color-fg-muted); font-size: var(--fs-cap); margin: 0 0 var(--gap-xs); }
+  .kd-num { font-family: var(--serif); font-weight: 400; font-size: var(--fs-title); font-variant-numeric: tabular-nums; margin: 0; line-height: 1.2; }
+  .kd-num small { font-family: var(--sans); font-size: var(--fs-cap); color: var(--color-fg-muted); }
+  .kd-cap { color: var(--color-fg-muted); font-size: var(--fs-cap); margin: var(--gap-xs) 0 0; }
+  .kd-pick { border-top: 4px solid var(--color-ok); }
+  .kd-pick::before { display: none; }
+  .kd-pick .kd-num { font-size: calc(var(--fs-title) * 1.1); }
+  .kd-note { color: var(--color-fg-muted); font-size: var(--fs-cap); }
+  .kd-key { display: flex; flex-wrap: wrap; gap: var(--gap-md); font-size: var(--fs-cap); color: var(--color-fg-muted); margin: 0 0 var(--gap-xs); }
+  .kd-key span { display: inline-flex; align-items: center; gap: 6px; }
+  .kd-key span.pill { padding: 2px 10px 2px 8px; border: 1px solid var(--color-border-line); border-radius: 999px; background: var(--color-panel); }
+  .kd-sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .kd-sw.dia { border-radius: 2px; transform: rotate(45deg) scale(.85); }
+  .kd-sw.ok { background: var(--color-ok); } .kd-sw.mid { background: var(--chart-muted); } .kd-sw.low { background: var(--color-bad); }
+  .kd-chart { position: relative; min-height: 120px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--radius); padding: var(--pad-sm); }
+  .kd-chart svg { display: block; width: 100%; height: auto; }
+  .kd-chart svg text { font-family: var(--sans); }
+  .kd-tip { position: absolute; pointer-events: none; background: var(--popover); border: 1px solid var(--color-border-line); box-shadow: var(--shadow-popover); color: var(--text-secondary); border-radius: var(--radius); padding: var(--pad-sm) var(--pad-md); font-size: var(--fs-cap); line-height: 1.4; white-space: nowrap; z-index: 3; }
+  .kd-tip b { color: var(--color-fg); font-weight: 500; }
+  .kd-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--gap-lg); }
+  .kd-scroll { overflow-x: auto; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .kd table { border-collapse: collapse; width: 100%; font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
+  .kd th, .kd td { padding: var(--pad-sm) var(--pad-md); text-align: right; white-space: nowrap; border-bottom: 1px solid var(--color-border-line); }
+  .kd th:first-child, .kd td:first-child { text-align: left; }
+  .kd thead th { position: sticky; top: 0; color: var(--color-fg-muted); font-weight: 500; background: var(--color-panel); vertical-align: bottom; }
+  .kd thead th.sel { color: var(--color-ok); box-shadow: inset 0 -2px 0 var(--color-ok); }
+  .kd thead th.click { cursor: pointer; }
+  .kd tbody tr:last-child td { border-bottom: 0; }
+  .kd tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--color-fg) 3%, transparent); }
+  .kd tbody tr:hover td { background: color-mix(in srgb, var(--color-fg) 7%, transparent); }
+  .kd td:first-child { position: sticky; left: 0; background: var(--color-panel); font-weight: 500; white-space: normal; min-width: 190px; max-width: 240px; z-index: 1; }
+  .kd tbody tr:nth-child(even) td:first-child { background: color-mix(in srgb, var(--color-fg) 3%, var(--color-panel)); }
+  .kd td:first-child small { display: block; font-weight: 400; color: var(--color-fg-muted); }
+  .kd tr.grp td { text-align: left; background: color-mix(in srgb, var(--color-fg) 5%, var(--color-panel)) !important; color: var(--color-fg-muted); font-weight: 500; }
+  .kd tr.spread td { color: var(--color-fg-muted); font-style: italic; }
+  .kd td.ok { background: color-mix(in srgb, var(--color-ok) 18%, var(--color-panel)) !important; color: var(--color-ok); font-weight: 500; }
+  .kd td.mid { background: color-mix(in srgb, var(--chart-muted) 22%, var(--color-panel)) !important; }
+  .kd td.low { background: color-mix(in srgb, var(--color-bad) 14%, var(--color-panel)) !important; color: var(--color-bad); }
+  .kd td.s1 { background: color-mix(in srgb, var(--c1) 12%, var(--color-panel)) !important; }
+  .kd td.s2 { background: color-mix(in srgb, var(--c1) 26%, var(--color-panel)) !important; font-weight: 500; }
+  .kd td.s3 { background: color-mix(in srgb, var(--c1) 44%, var(--color-panel)) !important; font-weight: 600; }
+  .kd td.na { color: var(--color-fg-muted); }
+  .kd td.stale-row { color: var(--color-warn); }
+  .kd-text th, .kd-text td { text-align: left; }
+  .kd td.kd-st-pending { color: var(--color-fg-muted); } .kd td.kd-st-scored { color: var(--color-ok); font-weight: 500; }
+  .kd-btn { font: inherit; font-size: var(--fs-cap); color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; padding: var(--pad-sm) var(--pad-lg); cursor: pointer; margin: var(--gap-sm) var(--gap-xs) var(--gap-sm) 0; }
+  .kd-btn:hover { background: color-mix(in srgb, var(--color-fg) 6%, var(--color-panel)); }
+  .kd-btn[aria-pressed="true"] { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); }
+  .kd-btn:focus-visible, .kd th.click:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+  .kd-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--gap-xs) var(--gap-lg); margin: var(--gap-md) 0; padding: 0; list-style: none; font-size: var(--fs-cap); color: var(--color-fg-muted); }
+  .kd-types b { color: var(--color-fg); font-weight: 500; }
+  .kd-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-xs) var(--gap-lg); font-size: var(--fs-cap); margin: var(--gap-md) 0 0; }
+  .kd-facts dt { color: var(--color-fg-muted); } .kd-facts dd { margin: 0; }
+  .kd details { margin-top: var(--gap-xl); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--radius); padding: var(--pad-md) var(--pad-lg); }
+  .kd summary { cursor: pointer; font-weight: 500; }
+  .kd details p, .kd details li { font-size: var(--fs-cap); color: var(--color-fg-muted); line-height: 1.5; }
+  .kd-foot { color: var(--color-fg-muted); font-size: var(--fs-cap); margin-top: var(--gap-lg); }
+  .lvl { display: inline-block; padding: 1px 12px; border-radius: 999px; font-family: var(--sans); font-size: var(--fs-heading); font-weight: 600; color: #1b1b1b; }
   .lvl-low { background: #ccff66; } .lvl-moderate { background: #ffff00; } .lvl-considerable { background: #ff9900; }
   .lvl-high { background: #ff0000; color: #fff; } .lvl-very_high { background: #1b1b1b; color: #fff; }
-  details { margin: 8px 0; } summary { cursor: pointer; font-weight: 600; }
-  ul { margin: 6px 0 6px 20px; padding: 0; }
-  a { color: var(--accent); }
-  footer { margin-top: 40px; }
+  .kd a { color: inherit; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Klosters weather and ride days</h1>
-  <p class="muted" id="updated">Loading the latest forecasts...</p>
+<main class="kd">
+  <header>
+    <h1 id="top">Klosters forecast dashboard</h1>
+    <p class="kd-sub" id="updated">Loading the latest forecasts...</p>
+    <p class="kd-take" id="takeaway">Loading...</p>
+  </header>
   <div id="banners"></div>
-  <p class="muted small">Every source is shown on its own, side by side. There is no master forecast: where they disagree, the spread row shows how far apart they are.</p>
 
-  <h2 id="compare">Forecasts, source by source</h2>
-  <div class="tabs" id="tabs" role="group" aria-label="What to compare"></div>
-  <div class="key" id="key"></div>
-  <div class="scroll"><table id="matrix"><thead></thead><tbody></tbody></table></div>
-  <p><button type="button" id="more" aria-pressed="false">Show all 16 days</button></p>
-
-  <h2 id="detail-h">Detail for <span id="detail-day">today</span></h2>
-  <p class="muted small">Click a day in the table above to change it. Snow marked with ~ is estimated from precipitation and temperature, because that source gives no snowfall.</p>
-  <div class="scroll"><table id="detail"><thead></thead><tbody></tbody></table></div>
-
-  <h2 id="avalanche">Avalanche check (SLF)</h2>
-  <div class="grid" id="slf"></div>
-
-  <h2 id="accuracy">How good have the forecasts been?</h2>
-  <p class="muted small" id="acc-intro"></p>
-  <div class="scroll"><table id="scoreboard"><thead></thead><tbody></tbody></table></div>
-  <details><summary>Every forecast in the log</summary><div class="scroll"><table id="logtable"><thead></thead><tbody></tbody></table></div></details>
-
-  <h2 id="how">How the score and the type of day are worked out</h2>
-  <div class="card">
-    <ul>
-      <li>The score starts at 50. Snow from the last 24 hours adds 2 points per cm (up to 15 cm), and snow from the 24 hours before that adds 1 point per cm (up to 10 cm). Sun adds or takes away up to 18 points (a clear sky is the most). Sunshine after 5 cm or more over two days (a bluebird powder day) adds another 14.</li>
-      <li>Light snow while you ride adds 6 points, and 10 cm or more falling while you ride takes 12 off. Cold costs nothing, a high up to 3 °C costs nothing and each degree above 3 °C takes 2 points, and a windy day (wind of 25 km/h or more, or gusts of 40 km/h or more) takes 15.</li>
-      <li>"Last 24 hours" means from noon the day before to noon on the day, "while you ride" is 08:00 to 17:00, and sun, wind and gusts are the 09:00 to 15:00 average (gusts the maximum). All times are Zurich time.</li>
-      <li>Each source is scored on its own numbers, so a day can score 90 on one source and 40 on another. The first days of a source can lack the evening before, which makes the snow figure partial; those cells have a dotted underline.</li>
-      <li>This is my own rule, not from any forecast site. It is tuned to a preference for sunshine after snow, cold is fine, and strong wind is not.</li>
+  <section id="ride-section">
+    <h2 id="ride">When to ride</h2>
+    <div class="kd-cards" id="picks"></div>
+    <p class="kd-note" id="picknote"></p>
+    <p class="kd-key" id="ridekey"></p>
+    <div class="kd-chart" id="ridechart">—</div>
+    <p class="kd-note" style="margin: var(--gap-sm) 0 0">Each dot is one source's rating for that day. The soft bar runs from the lowest to the highest. Click a day to open the table with the detail behind each score. Click it again to close.</p>
+    <button type="button" class="kd-btn" id="ridetoggle" aria-controls="ridedetail">Show the day table</button>
+    <ul class="kd-types">
+      <li><b>Bluebird powder</b>: sunshine after fresh snow, 5 cm or more in the last two days (your ideal)</li>
+      <li><b>Powder day (cloudy)</b>: 5 cm or more of fresh snow, limited sun</li>
+      <li><b>Bluebird</b>: no new snow, mostly sunny, not mild</li>
+      <li><b>Snowy day</b>: snowing while you ride, not heavily</li>
+      <li><b>Storm day</b>: 10 cm or more falling while you ride</li>
+      <li><b>Mild and soft</b>: highs of 3 °C or more, softer snow</li>
+      <li><b>Grey day</b>: mostly cloudy, nothing special</li>
+      <li><b>Windy day</b>: wind that would stop lifts or spoil it</li>
     </ul>
-  </div>
+    <div id="ridedetail" hidden>
+      <h2 style="margin-top: var(--gap-md)" id="detail-h">The day in detail</h2>
+      <div class="kd-scroll kd-text"><table id="detail"><thead></thead><tbody></tbody></table></div>
+      <p class="kd-note" style="margin-top: var(--gap-sm)">Snow marked ~ is estimated from precipitation and temperature, because that source gives no snowfall. A dotted underline on a score means the source does not cover the evening before, so the snow figure is partial.</p>
+    </div>
+    <details id="howrated">
+      <summary>How the score and the type of day are worked out</summary>
+      <ul>
+        <li>Tuned to what you told me: your dream day is sunshine after snowfall, cold is fine, you like some snow with a little visibility, and strong wind puts you off.</li>
+        <li>The score starts at 50. Snow from the last 24 hours adds 2 points per cm (up to 15 cm), and snow from the 24 hours before that adds 1 point per cm (up to 10 cm). Sun adds or takes away up to 18 points (a clear sky is the most). A bluebird powder day, meaning sunshine after 5 cm or more, adds another 14.</li>
+        <li>Light snow while you ride adds 6 points, and 10 cm or more falling while you ride takes 12 off. Cold costs nothing, a high up to 3 °C costs nothing and each degree above 3 °C takes 2 points, and a windy day (wind of 25 km/h or more, or gusts of 40 km/h or more) takes 15.</li>
+        <li>"Last 24 hours" is from noon the day before to noon on the day, "while you ride" is 08:00 to 17:00, and sun, wind and gusts are the 09:00 to 15:00 average (gusts the maximum). Times are Zurich time.</li>
+        <li>Each source is scored on its own numbers, so one day can score 90 on one source and 40 on another. This is my own rule, not from any forecast site.</li>
+      </ul>
+    </details>
+  </section>
 
-  <footer class="muted small" id="credits"></footer>
+  <section id="official-section">
+    <h2 id="official">Avalanche check (SLF, today)</h2>
+    <div class="kd-cards" id="slf"></div>
+    <dl class="kd-facts" id="slffacts"></dl>
+    <p class="kd-note" style="margin-top: var(--gap-sm)">The bulletin describes open, unsecured terrain. It says nothing about marked and patrolled pistes, which is where the ride-day picks assume you will be. For anything off-piste, read the full bulletin on the SLF site before you go.</p>
+  </section>
+
+  <section id="headline" aria-label="Headline figures">
+    <h2 id="headline-h">At a glance</h2>
+    <div class="kd-cards" id="glance"></div>
+    <p class="kd-note">Totals from about day 8 onwards are low-confidence in any weather model, so treat a big number that far out as a flag to watch, not a promise.</p>
+  </section>
+
+  <section id="snow-section">
+    <h2 id="snow">Snow per day</h2>
+    <p class="kd-key" id="snowkey"></p>
+    <div class="kd-chart" id="snowchart">—</div>
+  </section>
+
+  <section id="temps-section">
+    <h2 id="temps">Temperatures</h2>
+    <p class="kd-key" id="tempkey"></p>
+    <div class="kd-pair">
+      <div><p class="kd-lab">Daytime high (°C)</p><div class="kd-chart" id="highchart">—</div></div>
+      <div><p class="kd-lab">Overnight low (°C)</p><div class="kd-chart" id="lowchart">—</div></div>
+    </div>
+    <h2 id="freezing">Freezing level</h2>
+    <p class="kd-key"><span>metres above sea level, average over riding hours; ECMWF does not give it, so those sources are missing here</span></p>
+    <div class="kd-chart" id="freezechart">—</div>
+  </section>
+
+  <section id="table-section">
+    <h2 id="daybyday">Day by day, every source</h2>
+    <div id="tabs" role="group" aria-label="What to compare"></div>
+    <p class="kd-note" id="tabnote"></p>
+    <div class="kd-scroll"><table id="matrix"><thead></thead><tbody></tbody></table></div>
+    <button type="button" class="kd-btn" id="more" aria-pressed="false">Show all 16 days</button>
+  </section>
+
+  <section id="score-section">
+    <h2 id="score">Accuracy scoreboard</h2>
+    <p class="kd-take" id="verdict" style="font-size: var(--fs-body)">Loading...</p>
+    <div class="kd-scroll kd-text"><table id="scoretable"><thead></thead><tbody></tbody></table></div>
+    <p class="kd-note" style="margin-top: var(--gap-sm)" id="scorenote"></p>
+  </section>
+
+  <section id="log-section">
+    <h2 id="log">Accuracy log</h2>
+    <div class="kd-scroll kd-text"><table id="logtable"><thead></thead><tbody></tbody></table></div>
+    <p class="kd-note" style="margin-top: var(--gap-sm)">Pending rows are forecasts saved now and scored once the day has passed and the SLF station data covers it.</p>
+  </section>
+
+  <details id="notes">
+    <summary>How the numbers were made</summary>
+    <ul>
+      <li>MeteoSwiss: the official open-data local forecast (hourly, 9 days) for Klosters village (postal code 7250), the Weissfluhjoch station and the Weissfluh and Madrisahorn summit points. There is no Gotschna or Parsenn point. MeteoSwiss gives no snowfall, so snow is estimated from precipitation and temperature. Source: MeteoSwiss.</li>
+      <li>Open-Meteo: the ECMWF IFS and DWD ICON models at 1743 m (mid-mountain), 2286 m (top station) and 2844 m (summit), up to 16 days. ECMWF covers the whole range, ICON about 10 days. Weather data by Open-Meteo.com (CC BY 4.0).</li>
+      <li>Met.no: the Locationforecast at 2286 m, about 10 days. It gives no snowfall either, so snow is estimated. Data from MET Norway (CC BY 4.0).</li>
+      <li>Estimated snow: centimetres of snow per millimetre of water, by air temperature at the source's height: 1.5 at or below -8 °C, 1.2 to -4 °C, 1.0 to -1 °C, 0.6 to +1 °C, and none above.</li>
+      <li>A day's high and low are the warmest and coldest hours, snow is the day's total, and sun, wind and the freezing level are averages over 09:00 to 15:00. Sources that need cloud cover for sun use one minus the cloud fraction.</li>
+      <li>Most of these models share inputs, so agreement between them is weaker evidence than a match with a station reading.</li>
+      <li>Avalanche bulletin and snow depth: SLF. Snow-Forecast and WePowder are not used: they need a login.</li>
+    </ul>
+  </details>
+  <p class="kd-foot" id="credits"></p>
 </main>
 <script>
 (function () {
   'use strict';
-  var state = { latest: null, acc: null, metric: 'ride', days: 10, day: null };
+  var NS = 'http://www.w3.org/2000/svg';
+  var state = { latest: null, acc: null, metric: 'ride', days: 10, day: null, open: false };
+  var $ = function (id) { return document.getElementById(id); };
 
-  function el(tag, attrs, kids) {
+  /* ---------- tiny DOM helpers (all text goes in as text) ---------- */
+  function h(tag, attrs, kids) {
     var n = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
       if (k === 'text') n.textContent = attrs[k]; else if (k === 'class') n.className = attrs[k]; else n.setAttribute(k, attrs[k]);
     });
-    (kids || []).forEach(function (c) { n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    (kids || []).forEach(function (c) { if (c != null) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function sv(tag, attrs, text) {
+    var n = document.createElementNS(NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text != null) n.textContent = text;
     return n;
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
-  function fmtDay(d, long) {
-    var dt = new Date(d + 'T12:00:00Z');
-    return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(dt);
-  }
-  function num(v, d) { return v == null ? null : (d == null ? v : Number(v.toFixed(d))); }
-  function isEst(s) { return /estimated/.test((s.basis && s.basis.snow) || ''); }
-  function dayOf(s, date) { return s.days.find(function (d) { return d.date === date; }); }
+  function b(text) { return h('b', { text: String(text) }); }
+  function sentence(node, parts) { clear(node); parts.forEach(function (p) { node.appendChild(typeof p === 'string' ? document.createTextNode(p) : p); }); }
 
+  var WD = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
+  function dt(d) { return new Date(d + 'T12:00:00Z'); }
+  function dayName(d) { return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(dt(d)); }
+  function isWeekend(d) { var x = dt(d).getUTCDay(); return x === 0 || x === 6; }
+  function r0(v) { return Math.round(v); }
+  function isEst(s) { return /estimated/.test((s.basis && s.basis.snow) || ''); }
+  function dayOf(s, date) { return s.days.find(function (x) { return x.date === date; }); }
+  var COLOR = { meteoswiss: 'var(--c0)', openmeteo: 'var(--c1)', metno: 'var(--c2)' };
+  var GROUPS = [['meteoswiss', 'MeteoSwiss'], ['openmeteo', 'Open-Meteo'], ['metno', 'Met.no']];
+  function shortName(s) { return s.label.replace(/^(MeteoSwiss|Open-Meteo|Met\.no)[ ,]*/, '') || s.label; }
+  function fullName(s) { return s.label; }
+  function srcs() { return state.latest.sources; }
+
+  function dates(n) {
+    var set = {};
+    srcs().forEach(function (s) { s.days.forEach(function (d) { if (d.date >= state.latest.local_date) set[d.date] = 1; }); });
+    return Object.keys(set).sort().slice(0, n == null ? state.days : n);
+  }
+
+  /* ---------- numbers behind the takeaway and cards ---------- */
+  function snowTotal(s, ds) {
+    var tot = 0;
+    for (var i = 0; i < ds.length; i++) { var d = dayOf(s, ds[i]); if (!d || d.snow_cm == null) return null; tot += d.snow_cm; }
+    return Math.round(tot * 10) / 10;
+  }
+  function votes(ds) {
+    // each source votes for its own best day; ties go to the higher average score
+    var tally = {}, types = {};
+    srcs().forEach(function (s) {
+      var best = null;
+      ds.forEach(function (d) { var x = dayOf(s, d); if (x && x.ride && (!best || x.ride.score > best.score)) best = { date: d, score: x.ride.score, type: x.ride.type }; });
+      if (best) { (tally[best.date] = tally[best.date] || []).push(s); (types[best.date] = types[best.date] || []).push(best.type); }
+    });
+    var list = Object.keys(tally).map(function (d) {
+      var sc = srcs().map(function (s) { var x = dayOf(s, d); return x && x.ride ? x.ride.score : null; }).filter(function (v) { return v != null; });
+      var counts = {}; types[d].forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+      var type = Object.keys(counts).sort(function (a, c) { return counts[c] - counts[a]; })[0];
+      return { date: d, n: tally[d].length, type: type, lo: Math.min.apply(null, sc), hi: Math.max.apply(null, sc), mean: sc.reduce(function (a, c) { return a + c; }, 0) / sc.length };
+    });
+    list.sort(function (a, c) { return c.n - a.n || c.mean - a.mean; });
+    return list;
+  }
+  function withRide(ds) { return srcs().filter(function (s) { return ds.some(function (d) { var x = dayOf(s, d); return x && x.ride; }); }).length; }
+
+  function renderTake() {
+    var ds7 = dates(7), tot = srcs().map(function (s) { return { s: s, v: snowTotal(s, ds7) }; }).filter(function (x) { return x.v != null; });
+    var t = $('takeaway');
+    var v = votes(ds7), parts = [];
+    if (tot.length) {
+      tot.sort(function (a, c) { return a.v - c.v; });
+      parts.push('Over the next 7 days the sources expect between ', b(tot[0].v + ' cm'), ' and ', b(tot[tot.length - 1].v + ' cm'), ' of snow in total (', tot.length + ' sources with all 7 days). ');
+    }
+    if (v.length) parts.push('Most sources, ', b(v[0].n + ' of ' + withRide(ds7)), ', rate ', b(dayName(v[0].date)), ' the best day to ride (mostly ', b(v[0].type), ').');
+    if (!parts.length) parts.push('No source has enough data for a rating yet.');
+    sentence(t, parts);
+  }
+
+  function renderPicks() {
+    var box = $('picks'); clear(box);
+    var ds7 = dates(7), all = dates(16), total = withRide(ds7), v = votes(ds7);
+    function card(lab, main, cap, extra) {
+      var c = h('div', { class: 'kd-card kd-pick' }, [h('p', { class: 'kd-lab', text: lab }), h('p', { class: 'kd-num', text: main }), h('p', { class: 'kd-cap', text: cap })]);
+      if (extra) c.appendChild(h('p', { class: 'kd-cap', text: extra }));
+      box.appendChild(c);
+    }
+    function why(x) { return x.n + ' of ' + total + ' sources pick it. Scores run from ' + x.lo + ' to ' + x.hi + '.'; }
+    if (v[0]) card('Best day in the next 7 days', dayName(v[0].date), v[0].type + ', most often', why(v[0])); else card('Best day in the next 7 days', '—', '');
+    if (v[1]) card('Runner-up this week', dayName(v[1].date), v[1].type + ', most often', why(v[1])); else card('Runner-up this week', '—', 'No second favourite: the sources agree.');
+    var dream = [];
+    all.slice(1).forEach(function (d) {
+      var n = srcs().filter(function (s) { var x = dayOf(s, d); return x && x.ride && x.ride.type === 'Bluebird powder'; }).length;
+      if (n) dream.push(dayName(d) + ' (' + n + ')');
+    });
+    var dc = h('div', { class: 'kd-card kd-pick' }, [h('p', { class: 'kd-lab', text: 'Your dream day: sunshine after fresh snow' }), h('p', { class: 'kd-num', style: 'font-size: var(--fs-heading)', text: dream.length ? dream.join(', ') : 'None in the next 16 days' }), h('p', { class: 'kd-cap', text: 'bluebird powder days, with the number of sources that call it in brackets' })]);
+    box.appendChild(dc);
+    var far = votes(all.slice(7));
+    if (far[0]) {
+      var cnt = srcs().filter(function (s) { var x = dayOf(s, far[0].date); return x && x.ride; }).length;
+      card('Best day beyond a week', dayName(far[0].date), far[0].type + ', most often', 'Only ' + cnt + ' of ' + srcs().length + ' sources cover this day, so it is a lean, not a forecast.');
+    } else card('Best day beyond a week', '—', 'Fewer than a week of data so far.');
+    $('picknote').textContent = 'A day more than about a week out is a lean, not a forecast: the picks beyond ' + dayName(ds7[ds7.length - 1] || state.latest.local_date) + ' firm up or fall away as the models update. Every pick counts the sources that rate that day best.';
+  }
+
+  function renderGlance() {
+    var box = $('glance'); clear(box);
+    var ds7 = dates(7), tot = srcs().map(function (s) { return { s: s, v: snowTotal(s, ds7) }; }).filter(function (x) { return x.v != null; }).sort(function (a, c) { return a.v - c.v; });
+    function card(lab, num, unit, cap, accent) {
+      var c = h('div', { class: 'kd-card' }, [h('p', { class: 'kd-lab', text: lab }), h('p', { class: 'kd-num' }, [num, ' ', h('small', { text: unit })])]);
+      if (cap) c.appendChild(h('p', { class: 'kd-cap', text: cap }));
+      c.style.setProperty('--accent', accent);
+      box.appendChild(c);
+    }
+    if (tot.length) {
+      card('Snow in 7 days, lowest source', String(tot[0].v), 'cm', shortName(tot[0].s), 'var(--c1)');
+      card('Snow in 7 days, highest source', String(tot[tot.length - 1].v), 'cm', shortName(tot[tot.length - 1].s), 'var(--c0)');
+    }
+    var best = null;
+    dates(16).forEach(function (d) {
+      var vals = srcs().map(function (s) { var x = dayOf(s, d); return x && x.snow_cm != null ? { s: s, v: x.snow_cm } : null; }).filter(Boolean);
+      if (vals.length < 2) return;
+      vals.sort(function (a, c) { return a.v - c.v; });
+      var gap = vals[vals.length - 1].v - vals[0].v;
+      if (!best || gap > best.gap) best = { gap: gap, d: d, lo: vals[0], hi: vals[vals.length - 1] };
+    });
+    if (best) card('Biggest daily snow gap', String(Math.round(best.gap * 10) / 10), 'cm', dayName(best.d) + ': ' + shortName(best.hi.s) + ' ' + best.hi.v + ' cm, ' + shortName(best.lo.s) + ' ' + best.lo.v + ' cm', 'var(--color-warn)');
+    var today = state.latest.local_date;
+    var fz = srcs().map(function (s) { var x = dayOf(s, today); return x && x.freeze_m; }).filter(function (v) { return v != null; });
+    if (fz.length) card('Freezing level today', Math.min.apply(null, fz) + ' to ' + Math.max.apply(null, fz), 'm', fz.length + ' sources that give it', 'var(--c2)');
+    var hi = srcs().map(function (s) { var x = dayOf(s, today); return x && x.tmax_c; }).filter(function (v) { return v != null; });
+    if (hi.length) card('Highs today, across the sources', r0(Math.min.apply(null, hi)) + ' to ' + r0(Math.max.apply(null, hi)), '°C', 'each at its own height', 'var(--color-border-line)');
+  }
+
+  /* ---------- strip charts: one dot per source per day ---------- */
+  function niceTicks(lo, hi, n) {
+    var span = hi - lo || 1, step = Math.pow(10, Math.floor(Math.log10(span / n)));
+    [1, 2, 2.5, 5, 10].some(function (m) { if (span / (step * m) <= n) { step *= m; return true; } });
+    var out = [], t = Math.ceil(lo / step) * step;
+    for (; t <= hi + 1e-9; t += step) out.push(Math.round(t * 1000) / 1000);
+    return out;
+  }
+  function tip(el) { var t = h('div', { class: 'kd-tip' }); t.hidden = true; el.appendChild(t); return t; }
+  function placeTip(el, t, x, y) {
+    t.hidden = false;
+    var w = t.offsetWidth, hh = t.offsetHeight, W = el.clientWidth;
+    t.style.left = Math.min(Math.max(0, x + 12), Math.max(0, W - w)) + 'px';
+    t.style.top = Math.max(0, y - hh - 8) + 'px';
+  }
+  function marker(kind, x, y, color, r) {
+    if (kind === 'dia') return sv('rect', { x: x - r, y: y - r, width: 2 * r, height: 2 * r, transform: 'rotate(45 ' + x + ' ' + y + ')', fill: color, opacity: 0.9 });
+    return sv('circle', { cx: x, cy: y, r: r, fill: color, opacity: 0.9 });
+  }
+
+  // opts: value(source, date) -> number|null; unit; domain [lo,hi] or null; zero line; bands; fmt
+  function strip(el, o) {
+    var ds = dates(), list = srcs();
+    var W = Math.max(260, el.clientWidth - 12), H = o.height || 250, m = { t: 14, r: 8, b: 46, l: 38 };
+    var vals = [];
+    ds.forEach(function (d) { list.forEach(function (s) { var v = o.value(s, d); if (v != null) vals.push(v); }); });
+    el.classList.remove('kd-empty'); clear(el);
+    if (!vals.length) { el.appendChild(h('p', { class: 'kd-note', text: 'Nothing to draw yet.', style: 'margin:8px' })); return; }
+    var lo = o.domain ? o.domain[0] : Math.min.apply(null, vals.concat([0])), hi = o.domain ? o.domain[1] : Math.max.apply(null, vals.concat([o.minTop || 0]));
+    if (!o.domain) { var pad = (hi - lo) * 0.08 || 1; hi += pad; if (lo < 0) lo -= pad; }
+    var ticks = niceTicks(lo, hi, 5); if (!o.domain) { lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]); }
+    var step = (W - m.l - m.r) / ds.length, narrow = step < 30;
+    var X = function (i) { return m.l + step * i + step / 2; }, Y = function (v) { return H - m.b - (v - lo) / (hi - lo) * (H - m.b - m.t); };
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': o.label });
+    (o.bands || []).forEach(function (bd) { svg.appendChild(sv('rect', { x: m.l, width: W - m.l - m.r, y: Y(bd.to), height: Math.max(0, Y(bd.from) - Y(bd.to)), fill: bd.color, opacity: 0.07 })); });
+    ticks.forEach(function (t) {
+      svg.appendChild(sv('line', { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: 'var(--chart-grid)' }));
+      svg.appendChild(sv('text', { x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end', fill: 'var(--text-secondary)', 'font-size': 12 }, String(t)));
+    });
+    if (o.zero && lo < 0 && hi > 0) svg.appendChild(sv('line', { x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), stroke: 'var(--chart-ref)' }));
+    var overlay = [];
+    ds.forEach(function (d, i) {
+      var cx = X(i), pts = [];
+      list.forEach(function (s, k) { var v = o.value(s, d); if (v != null) pts.push({ s: s, v: v, k: k }); });
+      if (state.day === d && o.pick) svg.appendChild(sv('rect', { x: cx - step / 2 + 1, width: step - 2, y: m.t, height: H - m.b - m.t, fill: 'var(--color-ok)', opacity: 0.1, rx: 4 }));
+      if (pts.length > 1) {
+        var mn = Math.min.apply(null, pts.map(function (p) { return p.v; })), mx = Math.max.apply(null, pts.map(function (p) { return p.v; }));
+        svg.appendChild(sv('rect', { x: cx - 3, width: 6, y: Y(mx), height: Math.max(2, Y(mn) - Y(mx)), rx: 3, fill: 'var(--chart-muted)', opacity: 0.35 }));
+      }
+      pts.forEach(function (p) {
+        var jit = ((p.k % 5) - 2) * Math.min(5, step / 7);
+        svg.appendChild(marker(o.estimated && o.estimated(p.s) ? 'dia' : 'dot', cx + jit, Y(p.v), COLOR[p.s.group], narrow ? 2.6 : 3.4));
+      });
+      // x labels: weekday, day number, month on the first column and the 1st
+      var wk = isWeekend(d), t = sv('text', { 'text-anchor': 'middle', fill: 'var(--text-secondary)', 'font-size': 12, 'font-weight': wk ? 700 : 400 });
+      var w = WD.format(dt(d)); t.appendChild(sv('tspan', { x: cx, y: H - m.b + 15 }, narrow ? w.slice(0, 1) : w.slice(0, 2)));
+      if (!narrow || i % 2 === 0) t.appendChild(sv('tspan', { x: cx, y: H - m.b + 29 }, String(dt(d).getUTCDate())));
+      if (i === 0 || dt(d).getUTCDate() === 1) t.appendChild(sv('tspan', { x: cx, y: H - m.b + 43, 'font-weight': 400 }, new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(dt(d))));
+      svg.appendChild(t);
+      overlay.push({ d: d, cx: cx, pts: pts });
+    });
+    var t = tip(el);
+    overlay.forEach(function (c) {
+      var r = sv('rect', { x: c.cx - step / 2, width: step, y: m.t, height: H - m.b - m.t, fill: 'transparent' });
+      if (o.pick) r.style.cursor = 'pointer';
+      r.addEventListener('pointermove', function (ev) {
+        var box = el.getBoundingClientRect(); clear(t);
+        t.appendChild(h('b', { text: dayName(c.d) }));
+        var order = c.pts.slice().sort(function (a, z) { return z.v - a.v; });
+        order.forEach(function (p) {
+          var row = h('div'); var sw = h('span', { style: 'display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:' + COLOR[p.s.group] });
+          row.appendChild(sw); row.appendChild(h('b', { text: shortName(p.s) + ' ' })); row.appendChild(document.createTextNode(o.fmt(p.v, p.s, c.d)));
+          t.appendChild(row);
+        });
+        if (!order.length) t.appendChild(h('div', { text: 'no data' }));
+        placeTip(el, t, ev.clientX - box.left, ev.clientY - box.top);
+      });
+      r.addEventListener('pointerleave', function () { t.hidden = true; });
+      if (o.pick) r.addEventListener('click', function () { o.pick(c.d); });
+      svg.appendChild(r);
+    });
+    el.insertBefore(svg, t);
+  }
+
+  function legend(id, extra) {
+    var k = $(id); clear(k);
+    GROUPS.forEach(function (g) { k.appendChild(h('span', { class: 'pill' }, [h('i', { class: 'kd-sw', style: 'background:' + COLOR[g[0]] }), g[1]])); });
+    (extra || []).forEach(function (x) { k.appendChild(typeof x === 'string' ? h('span', { text: x }) : x); });
+  }
+
+  function renderCharts() {
+    legend('ridekey', [h('span', { class: 'pill' }, [h('i', { class: 'kd-sw ok' }), 'Green band: 60 or more']), h('span', { class: 'pill' }, [h('i', { class: 'kd-sw mid' }), 'Middle: 40 to 59']), h('span', { class: 'pill' }, [h('i', { class: 'kd-sw low' }), 'Red band: under 40']), 'ride-day rating out of 100, per source and day; bold days are weekends']);
+    strip($('ridechart'), {
+      label: 'Ride-day rating per source and day', height: 290, domain: [0, 100], pick: pickDay,
+      bands: [{ from: 60, to: 100, color: 'var(--color-ok)' }, { from: 0, to: 40, color: 'var(--color-bad)' }],
+      value: function (s, d) { var x = dayOf(s, d); return x && x.ride ? x.ride.score : null; },
+      fmt: function (v, s, d) { var x = dayOf(s, d); return v + ' (' + x.ride.type + ', ' + x.ride.fresh_cm + ' cm in 24 h)'; }
+    });
+    legend('snowkey', [h('span', { class: 'pill' }, [h('i', { class: 'kd-sw dia', style: 'background:var(--chart-ref)' }), 'estimated from precipitation']), 'centimetres per day, each source at its own height; the soft bar runs from lowest to highest']);
+    strip($('snowchart'), {
+      label: 'Snow per day by source', minTop: 5, estimated: isEst,
+      value: function (s, d) { var x = dayOf(s, d); return x ? x.snow_cm : null; },
+      fmt: function (v, s) { return v + ' cm' + (isEst(s) ? ' (estimated)' : '') + ' at ' + s.elevation_m + ' m'; }
+    });
+    legend('tempkey', ['degrees Celsius, each source at its own height']);
+    strip($('highchart'), { label: 'Daytime high by source', zero: true, height: 230, value: function (s, d) { var x = dayOf(s, d); return x ? x.tmax_c : null; }, fmt: function (v, s) { return v + ' °C at ' + s.elevation_m + ' m'; } });
+    strip($('lowchart'), { label: 'Overnight low by source', zero: true, height: 230, value: function (s, d) { var x = dayOf(s, d); return x ? x.tmin_c : null; }, fmt: function (v, s) { return v + ' °C at ' + s.elevation_m + ' m'; } });
+    strip($('freezechart'), { label: 'Freezing level by source', height: 230, value: function (s, d) { var x = dayOf(s, d); return x ? x.freeze_m : null; }, fmt: function (v) { return v + ' m'; } });
+  }
+
+  /* ---------- the day table behind the ride chart ---------- */
+  function pickDay(d) {
+    if (state.day === d && state.open) { state.open = false; } else { state.day = d; state.open = true; }
+    renderDetail(); renderCharts(); renderMatrix();
+  }
+  function renderDetail() {
+    $('ridedetail').hidden = !state.open;
+    $('ridetoggle').textContent = state.open ? 'Hide the day table' : 'Show the day table';
+    if (!state.open) return;
+    if (!state.day) state.day = dates(1)[0];
+    $('detail-h').textContent = dayName(state.day) + ' in detail';
+    var thead = $('detail').querySelector('thead'), tbody = $('detail').querySelector('tbody'); clear(thead); clear(tbody);
+    thead.appendChild(h('tr', {}, ['Source', 'Type of day', 'Score', 'Snow (cm)', 'Snow, last 24 h', 'High / low (°C)', 'Freezing level (m)', 'Sun (%)', 'Wind / gusts (km/h)'].map(function (c) { return h('th', { text: c }); })));
+    srcs().forEach(function (s) {
+      var d = dayOf(s, state.day); if (!d) return; var r = d.ride;
+      var sc = h('td', { text: r ? String(r.score) : '–' }); if (r && r.partial) sc.style.textDecoration = 'underline dotted';
+      tbody.appendChild(h('tr', {}, [
+        h('td', {}, [fullName(s)]), h('td', { text: r ? r.type : '–' }), sc,
+        h('td', { text: d.snow_cm == null ? '–' : (isEst(s) && d.snow_cm > 0 ? '~' : '') + d.snow_cm }),
+        h('td', { text: r ? String(r.fresh_cm) : '–' }),
+        h('td', { text: d.tmax_c == null ? '–' : r0(d.tmax_c) + ' / ' + r0(d.tmin_c) }),
+        h('td', { text: d.freeze_m == null ? '–' : String(d.freeze_m) }),
+        h('td', { text: d.sun_pct == null ? '–' : d.sun_pct + '%' }),
+        h('td', { text: d.wind_kmh == null ? '–' : r0(d.wind_kmh) + (d.gust_kmh != null ? ' / ' + r0(d.gust_kmh) : '') })
+      ]));
+    });
+  }
+
+  /* ---------- day by day matrix ---------- */
   var METRICS = [
-    { id: 'ride', label: 'Ride score', note: 'Score out of 100 for each source. Green 60 or more, amber 40 to 59, grey under 40.' },
-    { id: 'snow', label: 'Snow (cm)', note: 'Snow falling during the calendar day. ~ means estimated from precipitation and temperature.' },
-    { id: 'temp', label: 'High / low (°C)', note: 'Highest and lowest temperature of the day at each source\'s own height.' },
-    { id: 'freeze', label: 'Freezing level (m)', note: 'Average height of the 0 °C level during riding hours. Not every source gives it.' },
-    { id: 'sun', label: 'Sun (%)', note: 'Share of 09:00 to 15:00 with sun (sunshine minutes or, where a source has none, 1 minus cloud cover).' },
+    { id: 'ride', label: 'Ride score', note: 'Rating out of 100 for each source. Green 60 or more, grey 40 to 59, red under 40.' },
+    { id: 'snow', label: 'Snow (cm)', note: 'Snow during the calendar day. ~ means estimated from precipitation and temperature.' },
+    { id: 'temp', label: 'High / low (°C)', note: 'Warmest and coldest hour of the day at each source\'s own height.' },
+    { id: 'freeze', label: 'Freezing level (m)', note: 'Average 0 °C level over riding hours. ECMWF does not give it.' },
+    { id: 'sun', label: 'Sun (%)', note: 'Share of 09:00 to 15:00 with sun (sunshine minutes, or one minus cloud cover where a source has none).' },
     { id: 'wind', label: 'Wind / gusts (km/h)', note: 'Average wind and strongest gust, 09:00 to 15:00, 10 m above ground.' }
   ];
-
-  function cellFor(metric, s, d) {
-    var td = el('td', { class: 'na', text: '–' });
-    if (!d) return { td: td, val: null };
-    var v = null, text = null, cls = 'na', title = null;
-    if (metric === 'ride') {
-      if (d.ride) { v = d.ride.score; text = String(v); cls = v >= 60 ? 'ok' : v >= 40 ? 'mid' : 'low';
-        title = d.ride.type + '. Snow in the last 24 h ' + d.ride.fresh_cm + ' cm, the 24 h before ' + d.ride.older_cm + ' cm, while riding ' + d.ride.during_cm + ' cm.' + (d.ride.partial ? ' Partly missing: the source does not cover the evening before.' : ''); }
-    } else if (metric === 'snow') {
-      if (d.snow_cm != null) { v = d.snow_cm; text = (isEst(s) && v > 0 ? '~' : '') + v; cls = v >= 10 ? 'snow3' : v >= 3 ? 'snow2' : v > 0 ? 'snow1' : 'na';
-        title = (isEst(s) ? 'Estimated from ' + d.precip_mm + ' mm precipitation' : 'Model snowfall, ' + d.precip_mm + ' mm precipitation'); }
-    } else if (metric === 'temp') {
-      if (d.tmax_c != null) { v = d.tmax_c; text = Math.round(d.tmax_c) + ' / ' + Math.round(d.tmin_c); cls = ''; }
-    } else if (metric === 'freeze') {
-      if (d.freeze_m != null) { v = d.freeze_m; text = String(d.freeze_m); cls = ''; }
-    } else if (metric === 'sun') {
-      if (d.sun_pct != null) { v = d.sun_pct; text = d.sun_pct + '%'; cls = ''; }
-    } else if (metric === 'wind') {
-      if (d.wind_kmh != null) { v = d.wind_kmh; text = Math.round(d.wind_kmh) + (d.gust_kmh != null ? ' / ' + Math.round(d.gust_kmh) : ''); cls = ''; }
-    }
-    if (text == null) return { td: td, val: null };
-    td = el('td', { class: cls, text: text });
-    if (title) td.title = title;
-    if (d.ride && metric === 'ride' && d.ride.partial) td.style.textDecoration = 'underline dotted';
-    return { td: td, val: v };
+  function cell(metric, s, d) {
+    var td = h('td', { class: 'na', text: '–' }); if (!d) return { td: td, v: null };
+    var v = null, text = null, cls = '', title = null;
+    if (metric === 'ride') { if (d.ride) { v = d.ride.score; text = String(v); cls = v >= 60 ? 'ok' : v >= 40 ? 'mid' : 'low'; title = d.ride.type + '. Snow in the last 24 h ' + d.ride.fresh_cm + ' cm, the 24 h before ' + d.ride.older_cm + ' cm, while riding ' + d.ride.during_cm + ' cm.'; } }
+    else if (metric === 'snow') { if (d.snow_cm != null) { v = d.snow_cm; text = (isEst(s) && v > 0 ? '~' : '') + v; cls = v >= 10 ? 's3' : v >= 3 ? 's2' : v > 0 ? 's1' : 'na'; title = (isEst(s) ? 'Estimated from ' : 'Model snowfall, ') + d.precip_mm + ' mm precipitation'; } }
+    else if (metric === 'temp') { if (d.tmax_c != null) { v = d.tmax_c; text = r0(d.tmax_c) + ' / ' + r0(d.tmin_c); } }
+    else if (metric === 'freeze') { if (d.freeze_m != null) { v = d.freeze_m; text = String(d.freeze_m); } }
+    else if (metric === 'sun') { if (d.sun_pct != null) { v = d.sun_pct; text = d.sun_pct + '%'; } }
+    else if (metric === 'wind') { if (d.wind_kmh != null) { v = d.wind_kmh; text = r0(d.wind_kmh) + (d.gust_kmh != null ? ' / ' + r0(d.gust_kmh) : ''); } }
+    if (text == null) return { td: td, v: null };
+    td = h('td', { class: cls, text: text }); if (title) td.title = title;
+    if (metric === 'ride' && d.ride && d.ride.partial) td.style.textDecoration = 'underline dotted';
+    return { td: td, v: v };
   }
-
-  function dates() {
-    var set = {};
-    state.latest.sources.forEach(function (s) { s.days.forEach(function (d) { if (d.date >= state.latest.local_date) set[d.date] = 1; }); });
-    return Object.keys(set).sort().slice(0, state.days);
-  }
-
-  var GROUPS = [['meteoswiss', 'MeteoSwiss (official Swiss forecast)'], ['openmeteo', 'Open-Meteo (ECMWF and ICON models)'], ['metno', 'Met.no (Norwegian Meteorological Institute)']];
-
   function renderMatrix() {
-    var L = state.latest, ds = dates();
-    if (!state.day || ds.indexOf(state.day) < 0) state.day = ds[0];
-    var m = METRICS.filter(function (x) { return x.id === state.metric; })[0];
-    document.getElementById('key').textContent = m.note;
-    var thead = document.querySelector('#matrix thead'), tbody = document.querySelector('#matrix tbody');
-    clear(thead); clear(tbody);
-    var hr = el('tr', {}, [el('th', { class: 'rowh', text: 'Source and height' })]);
+    var ds = dates(), m = METRICS.filter(function (x) { return x.id === state.metric; })[0];
+    $('tabnote').textContent = m.note;
+    var thead = $('matrix').querySelector('thead'), tbody = $('matrix').querySelector('tbody'); clear(thead); clear(tbody);
+    var hr = h('tr', {}, [h('th', { text: 'Source and height' })]);
     ds.forEach(function (d) {
-      var th = el('th', { text: fmtDay(d), tabindex: '0', title: 'Show the detail for this day' });
-      if (d === state.day) th.className = 'sel';
-      var pick = function () { state.day = d; renderMatrix(); renderDetail(); };
-      th.addEventListener('click', pick);
-      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      var th = h('th', { class: 'click' + (d === state.day && state.open ? ' sel' : ''), tabindex: '0', text: dayName(d), title: 'Open the detail for this day' });
+      th.addEventListener('click', function () { pickDay(d); });
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickDay(d); } });
       hr.appendChild(th);
     });
     thead.appendChild(hr);
     var vals = {};
     GROUPS.forEach(function (g) {
-      var list = L.sources.filter(function (s) { return s.group === g[0]; });
-      if (!list.length) return;
-      tbody.appendChild(el('tr', { class: 'group' }, [el('td', { colspan: String(ds.length + 1), text: g[1] })]));
+      var list = srcs().filter(function (s) { return s.group === g[0]; }); if (!list.length) return;
+      tbody.appendChild(h('tr', { class: 'grp' }, [h('td', { colspan: String(ds.length + 1), text: g[1] })]));
       list.forEach(function (s) {
-        var rh = el('td', { class: 'rowh' }, [s.label.replace(/^(MeteoSwiss|Open-Meteo|Met\.no)[ ,]*/, '') || s.label, el('span', { class: 'sub', text: 'data: ' + s.run.replace('fetched ', '').replace('T', ' ') })]);
-        if (s.stale) rh.appendChild(el('span', { class: 'stale', text: 'Old data: this source failed to update' }));
-        var tr = el('tr', {}, [rh]);
-        ds.forEach(function (d) {
-          var c = cellFor(state.metric, s, dayOf(s, d));
-          if (c.val != null) (vals[d] = vals[d] || []).push(c.val);
-          tr.appendChild(c.td);
-        });
+        var rh = h('td', {}, [shortName(s), h('small', { text: s.elevation_m + ' m, ' + s.run.replace('fetched ', '').replace('T', ' ') })]);
+        if (s.stale) rh.appendChild(h('small', { class: 'stale-row', text: 'Old data: this source failed to update' }));
+        var tr = h('tr', {}, [rh]);
+        ds.forEach(function (d) { var c = cell(state.metric, s, dayOf(s, d)); if (c.v != null) (vals[d] = vals[d] || []).push(c.v); tr.appendChild(c.td); });
         tbody.appendChild(tr);
       });
     });
-    var sp = el('tr', { class: 'spread' }, [el('td', { class: 'rowh', text: 'Spread across sources (lowest to highest)' })]);
-    ds.forEach(function (d) {
-      var v = vals[d];
-      sp.appendChild(el('td', { text: v && v.length > 1 ? Math.round(Math.min.apply(null, v)) + ' to ' + Math.round(Math.max.apply(null, v)) : '–' }));
-    });
+    var sp = h('tr', { class: 'spread' }, [h('td', { text: 'Spread across sources' })]);
+    ds.forEach(function (d) { var v = vals[d]; sp.appendChild(h('td', { text: v && v.length > 1 ? r0(Math.min.apply(null, v)) + ' to ' + r0(Math.max.apply(null, v)) : '–' })); });
     tbody.appendChild(sp);
   }
 
-  function renderDetail() {
-    var L = state.latest, d0 = state.day;
-    document.getElementById('detail-day').textContent = fmtDay(d0);
-    var thead = document.querySelector('#detail thead'), tbody = document.querySelector('#detail tbody');
-    clear(thead); clear(tbody);
-    var cols = ['Source and height', 'Type of day', 'Score', 'Snow (cm)', 'Snow last 24 h', 'High / low (°C)', 'Freezing level (m)', 'Sun (%)', 'Wind / gusts'];
-    thead.appendChild(el('tr', {}, cols.map(function (c, i) { var th = el('th', { text: c }); if (i === 0) th.className = 'rowh'; th.style.cursor = 'default'; return th; })));
-    L.sources.forEach(function (s) {
-      var d = dayOf(s, d0);
-      if (!d) return;
-      var r = d.ride;
-      tbody.appendChild(el('tr', {}, [
-        el('td', { class: 'rowh' }, [s.label, el('span', { class: 'sub', text: s.elevation_m + ' m' })]),
-        el('td', { text: r ? r.type : '–' }),
-        el('td', { text: r ? String(r.score) : '–' }),
-        el('td', { text: d.snow_cm == null ? '–' : (isEst(s) && d.snow_cm > 0 ? '~' : '') + d.snow_cm }),
-        el('td', { text: r ? String(r.fresh_cm) : '–' }),
-        el('td', { text: d.tmax_c == null ? '–' : Math.round(d.tmax_c) + ' / ' + Math.round(d.tmin_c) }),
-        el('td', { text: d.freeze_m == null ? '–' : String(d.freeze_m) }),
-        el('td', { text: d.sun_pct == null ? '–' : d.sun_pct + '%' }),
-        el('td', { text: d.wind_kmh == null ? '–' : Math.round(d.wind_kmh) + (d.gust_kmh != null ? ' / ' + Math.round(d.gust_kmh) : '') })
-      ]));
-    });
-  }
-
-  var PROBLEMS = { new_snow: 'New snow', wind_slab: 'Wind slab', persistent_weak_layers: 'Persistent weak layers', wet_snow: 'Wet snow', gliding_snow: 'Gliding snow', cornices: 'Cornices', no_distinct_avalanche_problem: 'No distinct problem', favourable_situation: 'Favourable situation' };
-  function elev(e) { if (!e) return ''; return e.lowerBound ? ' above ' + e.lowerBound + ' m' : e.upperBound ? ' below ' + e.upperBound + ' m' : ''; }
-
+  /* ---------- SLF ---------- */
+  var PROBLEMS = { new_snow: 'New snow', wind_slab: 'Wind slab', persistent_weak_layers: 'Persistent weak layers', wet_snow: 'Wet snow', gliding_snow: 'Gliding snow', cornices: 'Cornices', no_distinct_avalanche_problem: 'No distinct avalanche problem', favourable_situation: 'Favourable situation' };
+  var LVL_COLOR = { low: '#ccff66', moderate: '#ffff00', considerable: '#ff9900', high: '#ff0000', very_high: '#1b1b1b' };
   function renderSlf() {
-    var box = document.getElementById('slf'); clear(box);
-    var b = state.latest.slf && state.latest.slf.bulletin;
-    if (!b || !b.region) { box.appendChild(el('div', { class: 'card', text: 'The SLF bulletin could not be read this morning.' })); return; }
-    var lvl = (b.danger[0] && b.danger[0].level) || 'unknown';
-    var until = b.valid_until ? new Date(b.valid_until).toLocaleString('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '?';
-    box.appendChild(el('div', { class: 'card' }, [
-      el('p', { class: 'muted small', text: 'Danger level, ' + b.region_name + ' (' + b.region + ')' }),
-      el('p', {}, [el('span', { class: 'lvl lvl-' + lvl, text: lvl.replace('_', ' ') })]),
-      el('p', { class: 'muted small', text: 'Valid until ' + until + (b.stale ? '. Old data: the bulletin failed to update.' : '') })
-    ]));
-    var pc = el('div', { class: 'card' }, [el('p', { class: 'muted small', text: 'Avalanche problems' })]);
-    if (!b.problems.length) pc.appendChild(el('p', { text: 'None named.' }));
-    b.problems.forEach(function (p) {
-      pc.appendChild(el('p', {}, [el('strong', { text: (PROBLEMS[p.type] || p.type) + elev(p.elevation) }), ' ' + (p.aspects.length ? '(' + p.aspects.join(', ') + ')' : '')]));
-      if (p.comment) pc.appendChild(el('p', { class: 'muted small', text: p.comment }));
-    });
-    box.appendChild(pc);
-    if (b.tendency) box.appendChild(el('div', { class: 'card' }, [el('p', { class: 'muted small', text: 'Tendency' }), el('p', { text: b.tendency })]));
+    var box = $('slf'), facts = $('slffacts'); clear(box); clear(facts);
+    var bl = state.latest.slf && state.latest.slf.bulletin;
+    if (!bl || !bl.region) { box.appendChild(h('div', { class: 'kd-card' }, [h('p', { class: 'kd-cap', text: 'The SLF bulletin could not be read this morning.' })])); return; }
+    var lvl = (bl.danger[0] && bl.danger[0].level) || 'unknown';
+    var until = bl.valid_until ? new Date(bl.valid_until).toLocaleString('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '?';
+    var c = h('div', { class: 'kd-card' }, [h('p', { class: 'kd-lab', text: 'Danger level, ' + bl.region_name }), h('p', { class: 'kd-num', style: 'font-size: var(--fs-heading)' }, [h('span', { class: 'lvl lvl-' + lvl, text: lvl.replace('_', ' ') })]), h('p', { class: 'kd-cap', text: 'valid to ' + until + (bl.stale ? ' (old data: the bulletin failed to update)' : '') })]);
+    c.style.setProperty('--accent', LVL_COLOR[lvl] || 'var(--color-warn)'); box.appendChild(c);
     var st = state.latest.slf.stations || {};
-    var rows = Object.keys(st).filter(function (k) { return st[k] && st[k].latest; }).map(function (k) { return st[k].name + ' (' + st[k].elevation_m + ' m): ' + st[k].latest.hs_cm + ' cm on ' + st[k].latest.at.slice(0, 10); });
-    if (rows.length) box.appendChild(el('div', { class: 'card' }, [el('p', { class: 'muted small', text: 'Snow depth at the SLF stations (latest reading in the data file)' })].concat(rows.map(function (t) { return el('p', { text: t }); }))));
-    box.appendChild(el('p', { class: 'muted small' }, ['Source: SLF. ', el('a', { href: b.link, rel: 'noopener', text: 'Full bulletin' })]));
+    Object.keys(st).filter(function (k) { return st[k] && st[k].latest; }).forEach(function (k) {
+      var sc = h('div', { class: 'kd-card' }, [h('p', { class: 'kd-lab', text: 'Snow depth, ' + st[k].name + ' (' + st[k].elevation_m + ' m)' }), h('p', { class: 'kd-num' }, [String(st[k].latest.hs_cm), ' ', h('small', { text: 'cm' })]), h('p', { class: 'kd-cap', text: 'latest reading in the SLF file: ' + st[k].latest.at.slice(0, 16).replace('T', ' ') + ' UTC' })]);
+      sc.style.setProperty('--accent', 'var(--c1)'); box.appendChild(sc);
+    });
+    function row(dt_, dd) { facts.appendChild(h('dt', { text: dt_ })); facts.appendChild(h('dd', { text: dd })); }
+    bl.problems.forEach(function (p) {
+      var e = p.elevation, where = e ? (e.lowerBound ? 'Above ' + e.lowerBound + ' m' : e.upperBound ? 'Below ' + e.upperBound + ' m' : 'All heights') : 'All heights';
+      row(where, (PROBLEMS[p.type] || p.type) + (p.aspects.length ? ' (' + p.aspects.join(', ') + ')' : '') + (p.comment ? '. ' + p.comment : ''));
+    });
+    if (!bl.problems.length) row('Problems', 'None named.');
+    if (bl.snowpack) row('Snowpack', bl.snowpack);
+    if (bl.tendency) row('Tendency', bl.tendency);
+    var more = h('dd', {}, [h('a', { href: bl.link, rel: 'noopener', text: 'Full bulletin on the SLF site' })]); facts.appendChild(h('dt', { text: 'Source' })); facts.appendChild(more);
   }
 
+  /* ---------- accuracy ---------- */
   function renderAccuracy() {
-    var A = state.acc, intro = document.getElementById('acc-intro');
-    var sb = document.querySelector('#scoreboard'), lg = document.querySelector('#logtable');
-    [sb, lg].forEach(function (t) { clear(t.querySelector('thead')); clear(t.querySelector('tbody')); });
-    if (!A || !A.rows) { intro.textContent = 'The accuracy log starts with the first morning refresh.'; return; }
+    var A = state.acc, v = $('verdict'), sc = $('scoretable'), lg = $('logtable');
+    [sc, lg].forEach(function (t) { clear(t.querySelector('thead')); clear(t.querySelector('tbody')); });
+    if (!A || !A.rows || !A.rows.length) { v.textContent = 'The accuracy log starts with the first morning refresh.'; return; }
     var scored = A.rows.filter(function (r) { return r.status === 'scored'; });
-    var pending = A.rows.length - scored.length;
-    var st = state.latest.slf && state.latest.slf.stations, last = null;
-    Object.keys(st || {}).forEach(function (k) { if (st[k] && st[k].latest && (!last || st[k].latest.at > last)) last = st[k].latest.at; });
-    intro.textContent = 'Each source\'s snowfall forecast is saved one and three days ahead, then compared with the rise in snow depth measured at the SLF stations Madrisa (2147 m) and Gatschiefer (2299 m). ' +
-      scored.length + ' scored, ' + pending + ' waiting for measurements' + (last ? '; the newest station reading is from ' + last.slice(0, 16).replace('T', ' ') + ' UTC' : '') + '. Depth rise understates fresh snow because snow settles, so read the miss as a comparison between sources, not as exact centimetres.';
-    sb.querySelector('thead').appendChild(el('tr', {}, ['Source and height', 'Scored', 'Waiting', 'Average miss (cm)', 'Average miss 1 day ahead', 'Average miss 3 days ahead'].map(function (c, i) { var th = el('th', { text: c }); th.style.cursor = 'default'; if (i === 0) th.className = 'rowh'; return th; })));
-    var by = {};
-    A.rows.forEach(function (r) { (by[r.source_id] = by[r.source_id] || { label: r.source, el: r.elevation_m, rows: [] }).rows.push(r); });
-    function miss(rows) { var m = rows.filter(function (r) { return r.status === 'scored' && r.forecast != null; }).map(function (r) { return Math.abs(r.forecast - r.observed_mean); }); return m.length ? (m.reduce(function (a, b) { return a + b; }, 0) / m.length).toFixed(1) : '–'; }
+    var by = {}; A.rows.forEach(function (r) { (by[r.source_id] = by[r.source_id] || { label: r.source, el: r.elevation_m, group: null, rows: [] }).rows.push(r); });
+    function miss(rows) { var m = rows.filter(function (r) { return r.status === 'scored'; }).map(function (r) { return Math.abs(r.forecast - r.observed_mean); }); return m.length ? Math.round(m.reduce(function (a, c) { return a + c; }, 0) / m.length * 10) / 10 : null; }
+    var ranked = Object.keys(by).map(function (k) { return { k: k, g: by[k], m: miss(by[k].rows) }; }).filter(function (x) { return x.m != null; }).sort(function (a, c) { return a.m - c.m; });
+    if (!scored.length) sentence(v, ['No forecast has been scored against a measurement yet. ', b(A.rows.length), ' are waiting for the SLF station data to cover their day.']);
+    else if (ranked.length === 1) sentence(v, [b(ranked[0].g.label), ' is the only source with a scored snowfall forecast so far, missing by ', b(ranked[0].m + ' cm'), ' on average, so there is nothing to compare yet.']);
+    else sentence(v, [b(ranked[0].g.label), ' has the smallest average snowfall miss so far: ', b(ranked[0].m + ' cm'), ' against ', b(ranked[ranked.length - 1].m + ' cm'), ' for ', b(ranked[ranked.length - 1].g.label), '. Small samples: read it as a first hint.']);
+    sc.querySelector('thead').appendChild(h('tr', {}, ['Source', 'Height (m)', 'Scored', 'Waiting for reality', 'Average miss (cm)', 'Miss, 1 day ahead', 'Miss, 3 days ahead'].map(function (c) { return h('th', { text: c }); })));
     Object.keys(by).sort().forEach(function (k) {
-      var g = by[k];
-      sb.querySelector('tbody').appendChild(el('tr', {}, [
-        el('td', { class: 'rowh' }, [g.label, el('span', { class: 'sub', text: g.el + ' m' })]),
-        el('td', { text: String(g.rows.filter(function (r) { return r.status === 'scored'; }).length) }),
-        el('td', { text: String(g.rows.filter(function (r) { return r.status !== 'scored'; }).length) }),
-        el('td', { text: miss(g.rows) }),
-        el('td', { text: miss(g.rows.filter(function (r) { return r.lead_days === 1; })) }),
-        el('td', { text: miss(g.rows.filter(function (r) { return r.lead_days === 3; })) })
-      ]));
+      var g = by[k], f = function (x) { var q = miss(g.rows.filter(function (r) { return r.lead_days === x; })); return q == null ? '–' : String(q); };
+      var mm = miss(g.rows);
+      sc.querySelector('tbody').appendChild(h('tr', {}, [h('td', { text: g.label }), h('td', { text: String(g.el) }), h('td', { text: String(g.rows.filter(function (r) { return r.status === 'scored'; }).length) }), h('td', { text: String(g.rows.filter(function (r) { return r.status !== 'scored'; }).length) }), h('td', { text: mm == null ? '–' : String(mm) }), h('td', { text: f(1) }), h('td', { text: f(3) })]));
     });
-    lg.querySelector('thead').appendChild(el('tr', {}, ['Day', 'Source', 'Days ahead', 'Forecast (cm)', 'Measured rise (cm)', 'Status'].map(function (c) { var th = el('th', { text: c }); th.style.cursor = 'default'; return th; })));
-    A.rows.slice().sort(function (a, b) { return a.target_date < b.target_date ? 1 : a.target_date > b.target_date ? -1 : 0; }).slice(0, 200).forEach(function (r) {
-      lg.querySelector('tbody').appendChild(el('tr', {}, [
-        el('td', { text: fmtDay(r.target_date) }), el('td', { text: r.source }), el('td', { text: String(r.lead_days) }),
-        el('td', { text: (r.estimated ? '~' : '') + r.forecast }),
-        el('td', { text: r.observed_mean == null ? '–' : r.observed_min === r.observed_max ? String(r.observed_mean) : r.observed_min + ' to ' + r.observed_max }),
-        el('td', { text: r.status })
-      ]));
+    var last = null, st = state.latest.slf && state.latest.slf.stations;
+    Object.keys(st || {}).forEach(function (k) { if (st[k] && st[k].latest && (!last || st[k].latest.at > last)) last = st[k].latest.at; });
+    $('scorenote').textContent = 'Each source\'s snowfall forecast is saved one and three days ahead, then scored against the rise in snow depth at two SLF stations above Klosters, Madrisa (2147 m) and Gatschiefer (2299 m), end of day to end of day. ' + (last ? 'The newest station reading in the SLF file is from ' + last.slice(0, 16).replace('T', ' ') + ' UTC, so later days wait. ' : '') + 'Depth rise understates fresh snow as it settles, and the stations sit below the 2286 m and 2844 m sources, so read the miss as a comparison between sources, not as exact centimetres. Daytime highs are not scored.';
+    lg.querySelector('thead').appendChild(h('tr', {}, ['Day forecast', 'Source', 'Days ahead', 'Forecast (cm)', 'Reported, low', 'Reported, high', 'Status'].map(function (c) { return h('th', { text: c }); })));
+    A.rows.slice().sort(function (a, c) { return a.target_date < c.target_date ? 1 : a.target_date > c.target_date ? -1 : 0; }).slice(0, 120).forEach(function (r) {
+      lg.querySelector('tbody').appendChild(h('tr', {}, [h('td', { text: dayName(r.target_date) }), h('td', { text: r.source }), h('td', { text: String(r.lead_days) }), h('td', { text: (r.estimated ? '~' : '') + r.forecast }), h('td', { text: r.observed_min == null ? '–' : String(r.observed_min) }), h('td', { text: r.observed_max == null ? '–' : String(r.observed_max) }), h('td', { class: 'kd-st-' + r.status, text: r.status })]));
     });
   }
 
-  function renderCredits() {
-    var c = document.getElementById('credits'); clear(c);
-    c.appendChild(el('p', { text: 'Sources: MeteoSwiss (open data, "Source: MeteoSwiss"), Open-Meteo.com weather data (CC BY 4.0, free for non-commercial use), MET Norway (CC BY 4.0), SLF avalanche bulletin and IMIS stations. No logins, no tracking, nothing stored in your browser.' }));
-    c.appendChild(el('p', { text: 'Forecasts are models, not promises. Check the SLF bulletin and local conditions before you ride, and never rely on this page for safety in avalanche terrain.' }));
-  }
+  /* ---------- setup ---------- */
+  function renderAll() { renderTake(); renderPicks(); renderGlance(); renderCharts(); renderDetail(); renderSlf(); renderMatrix(); renderAccuracy(); }
 
   function init() {
-    var tabs = document.getElementById('tabs');
+    var tabs = $('tabs');
     METRICS.forEach(function (m) {
-      var b = el('button', { type: 'button', 'aria-pressed': m.id === state.metric ? 'true' : 'false', text: m.label });
-      b.addEventListener('click', function () {
-        state.metric = m.id;
-        Array.prototype.forEach.call(tabs.children, function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-        renderMatrix();
-      });
-      tabs.appendChild(b);
+      var btn = h('button', { type: 'button', class: 'kd-btn', 'aria-pressed': m.id === state.metric ? 'true' : 'false', text: m.label });
+      btn.addEventListener('click', function () { state.metric = m.id; Array.prototype.forEach.call(tabs.children, function (x) { x.setAttribute('aria-pressed', x === btn ? 'true' : 'false'); }); renderMatrix(); });
+      tabs.appendChild(btn);
     });
-    document.getElementById('more').addEventListener('click', function () {
+    $('more').addEventListener('click', function () {
       state.days = state.days === 10 ? 16 : 10;
-      this.textContent = state.days === 10 ? 'Show all 16 days' : 'Show 10 days';
-      this.setAttribute('aria-pressed', state.days === 16 ? 'true' : 'false');
-      renderMatrix();
+      this.textContent = state.days === 10 ? 'Show all 16 days' : 'Show 10 days'; this.setAttribute('aria-pressed', state.days === 16 ? 'true' : 'false');
+      renderCharts(); renderMatrix();
     });
-    renderCredits();
+    $('ridetoggle').addEventListener('click', function () { state.open = !state.open; if (state.open && !state.day) state.day = dates(1)[0]; renderDetail(); renderCharts(); renderMatrix(); });
+    $('credits').textContent = 'Sources: MeteoSwiss (open data, "Source: MeteoSwiss"), Open-Meteo.com weather data (CC BY 4.0), MET Norway (CC BY 4.0), SLF avalanche bulletin and IMIS stations. No logins, no tracking, nothing stored in your browser. Forecasts are models, not promises: check the SLF bulletin and local conditions before you ride.';
+    var timer; window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(function () { if (state.latest) renderCharts(); }, 150); });
     Promise.all([
       fetch('/api/data').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
       fetch('/api/data?part=accuracy').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
     ]).then(function (res) {
-      var up = document.getElementById('updated');
-      if (!res[0] || !res[0].sources) { up.textContent = 'No data yet. The first refresh runs on the next morning schedule (about 06:30 to 07:30 Zurich time).'; return; }
+      var up = $('updated');
+      if (!res[0] || !res[0].sources) { up.textContent = 'No data yet. The first refresh runs on the next morning schedule (about 06:30 to 07:30 Zurich time).'; $('takeaway').textContent = ''; return; }
       state.latest = res[0]; state.acc = res[1];
       var t = new Date(state.latest.generated_at);
-      up.textContent = 'Updated ' + t.toLocaleString('en-GB', { timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' Zurich time. It refreshes once each morning.';
-      var ban = document.getElementById('banners');
-      if (Date.now() - t.getTime() > 36 * 3600e3) ban.appendChild(el('div', { class: 'banner', text: 'This data is more than a day and a half old: the morning refresh may have failed.' }));
-      (state.latest.errors || []).forEach(function (e) { ban.appendChild(el('div', { class: 'banner', text: 'Could not update ' + e.group + ' this morning, so its last good data is shown if there is any.' })); });
-      renderMatrix(); renderDetail(); renderSlf(); renderAccuracy();
+      up.textContent = 'Forecasts for Klosters from MeteoSwiss, Open-Meteo and Met.no side by side, with the SLF avalanche bulletin. Updated ' + t.toLocaleString('en-GB', { timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' Zurich time, refreshed each morning.';
+      var ban = $('banners');
+      if (Date.now() - t.getTime() > 36 * 3600e3) ban.appendChild(h('div', { class: 'kd-banner', text: 'This data is more than a day and a half old: the morning refresh may have failed.' }));
+      (state.latest.errors || []).forEach(function (e) { ban.appendChild(h('div', { class: 'kd-banner', text: 'Could not update ' + e.group + ' this morning, so its last good data is shown if there is any.' })); });
+      renderAll();
     });
   }
   init();
