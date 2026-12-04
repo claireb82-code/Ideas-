@@ -1,21 +1,23 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) and other AI assistants when working with code in this repository.
+Guidance for Claude Code and other AI assistants working in this repository.
 
-## Repository status
+## Project
+Public weather and ride-day dashboard for Klosters, hosted on Vercel (project `klosters-dashboard`, team Claireb82). No logins, public data sources only.
+See `README.md` for layout, sources, the ride-day score and the accuracy log.
 
-This repository is currently **empty** — it has no commits, no source files, and no defined structure yet. There is no codebase, build system, test suite, or dependency manifest to describe.
+## Rules
+- Never add sources that need a login or sign-in (Snow-Forecast, WePowder): do not work around that.
+- Show sources side by side; there is no master forecast.
+- Do not modify the older Claude artifact "Klosters Forecast Duel" or the scheduled tasks "Klosters forecast refresh", "Klosters refresh catch-up" and "Klosters official data refresh (cloud)".
+- Ask the user before deploying, adding domains, adding env vars or doing anything public. Preview deployments are disabled on the Vercel project; production deploys from `main`.
 
-This file is a placeholder. Once real content is added (source code, docs, config), update the sections below to reflect the actual project.
+## Development
+- `npm install`, `npm run refresh:local` (writes `./out`), `npm run serve:local`.
+- In a sandbox with an HTTPS proxy, Node's fetch needs `NODE_USE_ENV_PROXY=1` and `NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`.
+- Code is plain ESM (Node 22+). Vercel functions are `api/*.js` exporting `GET`. Storage is Vercel Blob (`lib/store.mjs`).
 
-## How to update this file
-
-When this repository gains its first real content, revisit this file and fill in:
-
-- **Project overview** — what the project is and its purpose.
-- **Codebase structure** — key directories/files and how they relate.
-- **Development workflow** — how to install dependencies, run the project locally, build, lint, and test (exact commands).
-- **Conventions** — coding style, naming, commit message format, and any patterns specific to this repo.
-- **Architecture notes** — non-obvious design decisions, data flow, or integration points worth knowing before making changes.
-
-Until then, there are no established conventions or workflows to follow beyond standard git practices (feature branches, descriptive commit messages).
+## Gotchas
+- MeteoSwiss `point_id` is not unique: key on `point_id;point_type_id`.
+- MeteoSwiss times are UTC, Open-Meteo is requested in Europe/Zurich, Met.no is UTC; everything is converted to Zurich local labels.
+- The Met.no User-Agent is generic; Met.no asks for contact details in it. Ask the user before adding any.

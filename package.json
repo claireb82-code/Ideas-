@@ -1,0 +1,13 @@
+{
+  "name": "klosters-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Public weather and ride-day dashboard for Klosters. No logins, public data sources only.",
+  "scripts": {
+    "refresh:local": "node scripts/local-refresh.mjs",
+    "serve:local": "node scripts/serve-local.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "@vercel/blob": "^2.9.0" }
+}

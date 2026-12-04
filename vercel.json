@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "crons": [{ "path": "/api/refresh", "schedule": "30 5 * * *" }],
+  "functions": { "api/refresh.js": { "maxDuration": 60 } }
+}

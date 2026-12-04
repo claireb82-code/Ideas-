@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klosters weather and ride days</title>
+<meta name="description" content="Forecasts for Klosters from several public sources side by side, a ride-day score, the SLF avalanche bulletin and a forecast accuracy log.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1b2430; --muted: #5d6877; --line: #dde2e8;
+    --accent: #1f5fae; --ok: #2f8f5b; --ok-bg: #dff3e7; --mid: #a8741a; --mid-bg: #fbf0d6; --low: #6b7480; --low-bg: #eceff2;
+    --snow: #2b6cb0; --warn: #b4501a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171d; --card: #1a2129; --ink: #e6ebf1; --muted: #9aa6b4; --line: #2b3541;
+      --accent: #6aa7ec; --ok: #5fcf93; --ok-bg: #1d3a2b; --mid: #e0b45a; --mid-bg: #3b3220; --low: #a1abb8; --low-bg: #242c35;
+      --snow: #7db4f0; --warn: #f09a63;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.2rem; margin: 32px 0 8px; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+  .banner { background: var(--mid-bg); border: 1px solid var(--mid); color: var(--ink); padding: 8px 12px; border-radius: 8px; margin: 12px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible, th[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  thead th { position: sticky; top: 0; background: var(--card); font-weight: 600; cursor: pointer; }
+  thead th.sel { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  th.rowh, td.rowh { text-align: left; position: sticky; left: 0; background: var(--card); min-width: 220px; max-width: 260px; white-space: normal; z-index: 1; }
+  td.rowh .sub { display: block; color: var(--muted); font-size: 0.8rem; }
+  tr.group td { background: var(--low-bg); text-align: left; font-weight: 600; font-size: 0.85rem; color: var(--muted); }
+  tr.spread td { color: var(--muted); font-style: italic; }
+  td.ok { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+  td.mid { background: var(--mid-bg); color: var(--mid); font-weight: 600; }
+  td.low { background: var(--low-bg); color: var(--low); }
+  td.na { color: var(--muted); }
+  td.snow1 { background: color-mix(in srgb, var(--snow) 14%, transparent); }
+  td.snow2 { background: color-mix(in srgb, var(--snow) 30%, transparent); font-weight: 600; }
+  td.snow3 { background: color-mix(in srgb, var(--snow) 50%, transparent); font-weight: 700; }
+  .stale { color: var(--warn); font-size: 0.8rem; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); margin: 8px 0; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .lvl { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; color: #1b2430; }
+  .lvl-low { background: #ccff66; } .lvl-moderate { background: #ffff00; } .lvl-considerable { background: #ff9900; }
+  .lvl-high { background: #ff0000; color: #fff; } .lvl-very_high { background: #1b1b1b; color: #fff; }
+  details { margin: 8px 0; } summary { cursor: pointer; font-weight: 600; }
+  ul { margin: 6px 0 6px 20px; padding: 0; }
+  a { color: var(--accent); }
+  footer { margin-top: 40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Klosters weather and ride days</h1>
+  <p class="muted" id="updated">Loading the latest forecasts...</p>
+  <div id="banners"></div>
+  <p class="muted small">Every source is shown on its own, side by side. There is no master forecast: where they disagree, the spread row shows how far apart they are.</p>
+
+  <h2 id="compare">Forecasts, source by source</h2>
+  <div class="tabs" id="tabs" role="group" aria-label="What to compare"></div>
+  <div class="key" id="key"></div>
+  <div class="scroll"><table id="matrix"><thead></thead><tbody></tbody></table></div>
+  <p><button type="button" id="more" aria-pressed="false">Show all 16 days</button></p>
+
+  <h2 id="detail-h">Detail for <span id="detail-day">today</span></h2>
+  <p class="muted small">Click a day in the table above to change it. Snow marked with ~ is estimated from precipitation and temperature, because that source gives no snowfall.</p>
+  <div class="scroll"><table id="detail"><thead></thead><tbody></tbody></table></div>
+
+  <h2 id="avalanche">Avalanche check (SLF)</h2>
+  <div class="grid" id="slf"></div>
+
+  <h2 id="accuracy">How good have the forecasts been?</h2>
+  <p class="muted small" id="acc-intro"></p>
+  <div class="scroll"><table id="scoreboard"><thead></thead><tbody></tbody></table></div>
+  <details><summary>Every forecast in the log</summary><div class="scroll"><table id="logtable"><thead></thead><tbody></tbody></table></div></details>
+
+  <h2 id="how">How the score and the type of day are worked out</h2>
+  <div class="card">
+    <ul>
+      <li>The score starts at 50. Snow from the last 24 hours adds 2 points per cm (up to 15 cm), and snow from the 24 hours before that adds 1 point per cm (up to 10 cm). Sun adds or takes away up to 18 points (a clear sky is the most). Sunshine after 5 cm or more over two days (a bluebird powder day) adds another 14.</li>
+      <li>Light snow while you ride adds 6 points, and 10 cm or more falling while you ride takes 12 off. Cold costs nothing, a high up to 3 °C costs nothing and each degree above 3 °C takes 2 points, and a windy day (wind of 25 km/h or more, or gusts of 40 km/h or more) takes 15.</li>
+      <li>"Last 24 hours" means from noon the day before to noon on the day, "while you ride" is 08:00 to 17:00, and sun, wind and gusts are the 09:00 to 15:00 average (gusts the maximum). All times are Zurich time.</li>
+      <li>Each source is scored on its own numbers, so a day can score 90 on one source and 40 on another. The first days of a source can lack the evening before, which makes the snow figure partial; those cells have a dotted underline.</li>
+      <li>This is my own rule, not from any forecast site. It is tuned to a preference for sunshine after snow, cold is fine, and strong wind is not.</li>
+    </ul>
+  </div>
+
+  <footer class="muted small" id="credits"></footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  var state = { latest: null, acc: null, metric: 'ride', days: 10, day: null };
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k]; else if (k === 'class') n.className = attrs[k]; else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function fmtDay(d, long) {
+    var dt = new Date(d + 'T12:00:00Z');
+    return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(dt);
+  }
+  function num(v, d) { return v == null ? null : (d == null ? v : Number(v.toFixed(d))); }
+  function isEst(s) { return /estimated/.test((s.basis && s.basis.snow) || ''); }
+  function dayOf(s, date) { return s.days.find(function (d) { return d.date === date; }); }
+
+  var METRICS = [
+    { id: 'ride', label: 'Ride score', note: 'Score out of 100 for each source. Green 60 or more, amber 40 to 59, grey under 40.' },
+    { id: 'snow', label: 'Snow (cm)', note: 'Snow falling during the calendar day. ~ means estimated from precipitation and temperature.' },
+    { id: 'temp', label: 'High / low (°C)', note: 'Highest and lowest temperature of the day at each source\'s own height.' },
+    { id: 'freeze', label: 'Freezing level (m)', note: 'Average height of the 0 °C level during riding hours. Not every source gives it.' },
+    { id: 'sun', label: 'Sun (%)', note: 'Share of 09:00 to 15:00 with sun (sunshine minutes or, where a source has none, 1 minus cloud cover).' },
+    { id: 'wind', label: 'Wind / gusts (km/h)', note: 'Average wind and strongest gust, 09:00 to 15:00, 10 m above ground.' }
+  ];
+
+  function cellFor(metric, s, d) {
+    var td = el('td', { class: 'na', text: '–' });
+    if (!d) return { td: td, val: null };
+    var v = null, text = null, cls = 'na', title = null;
+    if (metric === 'ride') {
+      if (d.ride) { v = d.ride.score; text = String(v); cls = v >= 60 ? 'ok' : v >= 40 ? 'mid' : 'low';
+        title = d.ride.type + '. Snow in the last 24 h ' + d.ride.fresh_cm + ' cm, the 24 h before ' + d.ride.older_cm + ' cm, while riding ' + d.ride.during_cm + ' cm.' + (d.ride.partial ? ' Partly missing: the source does not cover the evening before.' : ''); }
+    } else if (metric === 'snow') {
+      if (d.snow_cm != null) { v = d.snow_cm; text = (isEst(s) && v > 0 ? '~' : '') + v; cls = v >= 10 ? 'snow3' : v >= 3 ? 'snow2' : v > 0 ? 'snow1' : 'na';
+        title = (isEst(s) ? 'Estimated from ' + d.precip_mm + ' mm precipitation' : 'Model snowfall, ' + d.precip_mm + ' mm precipitation'); }
+    } else if (metric === 'temp') {
+      if (d.tmax_c != null) { v = d.tmax_c; text = Math.round(d.tmax_c) + ' / ' + Math.round(d.tmin_c); cls = ''; }
+    } else if (metric === 'freeze') {
+      if (d.freeze_m != null) { v = d.freeze_m; text = String(d.freeze_m); cls = ''; }
+    } else if (metric === 'sun') {
+      if (d.sun_pct != null) { v = d.sun_pct; text = d.sun_pct + '%'; cls = ''; }
+    } else if (metric === 'wind') {
+      if (d.wind_kmh != null) { v = d.wind_kmh; text = Math.round(d.wind_kmh) + (d.gust_kmh != null ? ' / ' + Math.round(d.gust_kmh) : ''); cls = ''; }
+    }
+    if (text == null) return { td: td, val: null };
+    td = el('td', { class: cls, text: text });
+    if (title) td.title = title;
+    if (d.ride && metric === 'ride' && d.ride.partial) td.style.textDecoration = 'underline dotted';
+    return { td: td, val: v };
+  }
+
+  function dates() {
+    var set = {};
+    state.latest.sources.forEach(function (s) { s.days.forEach(function (d) { if (d.date >= state.latest.local_date) set[d.date] = 1; }); });
+    return Object.keys(set).sort().slice(0, state.days);
+  }
+
+  var GROUPS = [['meteoswiss', 'MeteoSwiss (official Swiss forecast)'], ['openmeteo', 'Open-Meteo (ECMWF and ICON models)'], ['metno', 'Met.no (Norwegian Meteorological Institute)']];
+
+  function renderMatrix() {
+    var L = state.latest, ds = dates();
+    if (!state.day || ds.indexOf(state.day) < 0) state.day = ds[0];
+    var m = METRICS.filter(function (x) { return x.id === state.metric; })[0];
+    document.getElementById('key').textContent = m.note;
+    var thead = document.querySelector('#matrix thead'), tbody = document.querySelector('#matrix tbody');
+    clear(thead); clear(tbody);
+    var hr = el('tr', {}, [el('th', { class: 'rowh', text: 'Source and height' })]);
+    ds.forEach(function (d) {
+      var th = el('th', { text: fmtDay(d), tabindex: '0', title: 'Show the detail for this day' });
+      if (d === state.day) th.className = 'sel';
+      var pick = function () { state.day = d; renderMatrix(); renderDetail(); };
+      th.addEventListener('click', pick);
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    var vals = {};
+    GROUPS.forEach(function (g) {
+      var list = L.sources.filter(function (s) { return s.group === g[0]; });
+      if (!list.length) return;
+      tbody.appendChild(el('tr', { class: 'group' }, [el('td', { colspan: String(ds.length + 1), text: g[1] })]));
+      list.forEach(function (s) {
+        var rh = el('td', { class: 'rowh' }, [s.label.replace(/^(MeteoSwiss|Open-Meteo|Met\.no)[ ,]*/, '') || s.label, el('span', { class: 'sub', text: 'data: ' + s.run.replace('fetched ', '').replace('T', ' ') })]);
+        if (s.stale) rh.appendChild(el('span', { class: 'stale', text: 'Old data: this source failed to update' }));
+        var tr = el('tr', {}, [rh]);
+        ds.forEach(function (d) {
+          var c = cellFor(state.metric, s, dayOf(s, d));
+          if (c.val != null) (vals[d] = vals[d] || []).push(c.val);
+          tr.appendChild(c.td);
+        });
+        tbody.appendChild(tr);
+      });
+    });
+    var sp = el('tr', { class: 'spread' }, [el('td', { class: 'rowh', text: 'Spread across sources (lowest to highest)' })]);
+    ds.forEach(function (d) {
+      var v = vals[d];
+      sp.appendChild(el('td', { text: v && v.length > 1 ? Math.round(Math.min.apply(null, v)) + ' to ' + Math.round(Math.max.apply(null, v)) : '–' }));
+    });
+    tbody.appendChild(sp);
+  }
+
+  function renderDetail() {
+    var L = state.latest, d0 = state.day;
+    document.getElementById('detail-day').textContent = fmtDay(d0);
+    var thead = document.querySelector('#detail thead'), tbody = document.querySelector('#detail tbody');
+    clear(thead); clear(tbody);
+    var cols = ['Source and height', 'Type of day', 'Score', 'Snow (cm)', 'Snow last 24 h', 'High / low (°C)', 'Freezing level (m)', 'Sun (%)', 'Wind / gusts'];
+    thead.appendChild(el('tr', {}, cols.map(function (c, i) { var th = el('th', { text: c }); if (i === 0) th.className = 'rowh'; th.style.cursor = 'default'; return th; })));
+    L.sources.forEach(function (s) {
+      var d = dayOf(s, d0);
+      if (!d) return;
+      var r = d.ride;
+      tbody.appendChild(el('tr', {}, [
+        el('td', { class: 'rowh' }, [s.label, el('span', { class: 'sub', text: s.elevation_m + ' m' })]),
+        el('td', { text: r ? r.type : '–' }),
+        el('td', { text: r ? String(r.score) : '–' }),
+        el('td', { text: d.snow_cm == null ? '–' : (isEst(s) && d.snow_cm > 0 ? '~' : '') + d.snow_cm }),
+        el('td', { text: r ? String(r.fresh_cm) : '–' }),
+        el('td', { text: d.tmax_c == null ? '–' : Math.round(d.tmax_c) + ' / ' + Math.round(d.tmin_c) }),
+        el('td', { text: d.freeze_m == null ? '–' : String(d.freeze_m) }),
+        el('td', { text: d.sun_pct == null ? '–' : d.sun_pct + '%' }),
+        el('td', { text: d.wind_kmh == null ? '–' : Math.round(d.wind_kmh) + (d.gust_kmh != null ? ' / ' + Math.round(d.gust_kmh) : '') })
+      ]));
+    });
+  }
+
+  var PROBLEMS = { new_snow: 'New snow', wind_slab: 'Wind slab', persistent_weak_layers: 'Persistent weak layers', wet_snow: 'Wet snow', gliding_snow: 'Gliding snow', cornices: 'Cornices', no_distinct_avalanche_problem: 'No distinct problem', favourable_situation: 'Favourable situation' };
+  function elev(e) { if (!e) return ''; return e.lowerBound ? ' above ' + e.lowerBound + ' m' : e.upperBound ? ' below ' + e.upperBound + ' m' : ''; }
+
+  function renderSlf() {
+    var box = document.getElementById('slf'); clear(box);
+    var b = state.latest.slf && state.latest.slf.bulletin;
+    if (!b || !b.region) { box.appendChild(el('div', { class: 'card', text: 'The SLF bulletin could not be read this morning.' })); return; }
+    var lvl = (b.danger[0] && b.danger[0].level) || 'unknown';
+    var until = b.valid_until ? new Date(b.valid_until).toLocaleString('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '?';
+    box.appendChild(el('div', { class: 'card' }, [
+      el('p', { class: 'muted small', text: 'Danger level, ' + b.region_name + ' (' + b.region + ')' }),
+      el('p', {}, [el('span', { class: 'lvl lvl-' + lvl, text: lvl.replace('_', ' ') })]),
+      el('p', { class: 'muted small', text: 'Valid until ' + until + (b.stale ? '. Old data: the bulletin failed to update.' : '') })
+    ]));
+    var pc = el('div', { class: 'card' }, [el('p', { class: 'muted small', text: 'Avalanche problems' })]);
+    if (!b.problems.length) pc.appendChild(el('p', { text: 'None named.' }));
+    b.problems.forEach(function (p) {
+      pc.appendChild(el('p', {}, [el('strong', { text: (PROBLEMS[p.type] || p.type) + elev(p.elevation) }), ' ' + (p.aspects.length ? '(' + p.aspects.join(', ') + ')' : '')]));
+      if (p.comment) pc.appendChild(el('p', { class: 'muted small', text: p.comment }));
+    });
+    box.appendChild(pc);
+    if (b.tendency) box.appendChild(el('div', { class: 'card' }, [el('p', { class: 'muted small', text: 'Tendency' }), el('p', { text: b.tendency })]));
+    var st = state.latest.slf.stations || {};
+    var rows = Object.keys(st).filter(function (k) { return st[k] && st[k].latest; }).map(function (k) { return st[k].name + ' (' + st[k].elevation_m + ' m): ' + st[k].latest.hs_cm + ' cm on ' + st[k].latest.at.slice(0, 10); });
+    if (rows.length) box.appendChild(el('div', { class: 'card' }, [el('p', { class: 'muted small', text: 'Snow depth at the SLF stations (latest reading in the data file)' })].concat(rows.map(function (t) { return el('p', { text: t }); }))));
+    box.appendChild(el('p', { class: 'muted small' }, ['Source: SLF. ', el('a', { href: b.link, rel: 'noopener', text: 'Full bulletin' })]));
+  }
+
+  function renderAccuracy() {
+    var A = state.acc, intro = document.getElementById('acc-intro');
+    var sb = document.querySelector('#scoreboard'), lg = document.querySelector('#logtable');
+    [sb, lg].forEach(function (t) { clear(t.querySelector('thead')); clear(t.querySelector('tbody')); });
+    if (!A || !A.rows) { intro.textContent = 'The accuracy log starts with the first morning refresh.'; return; }
+    var scored = A.rows.filter(function (r) { return r.status === 'scored'; });
+    var pending = A.rows.length - scored.length;
+    var st = state.latest.slf && state.latest.slf.stations, last = null;
+    Object.keys(st || {}).forEach(function (k) { if (st[k] && st[k].latest && (!last || st[k].latest.at > last)) last = st[k].latest.at; });
+    intro.textContent = 'Each source\'s snowfall forecast is saved one and three days ahead, then compared with the rise in snow depth measured at the SLF stations Madrisa (2147 m) and Gatschiefer (2299 m). ' +
+      scored.length + ' scored, ' + pending + ' waiting for measurements' + (last ? '; the newest station reading is from ' + last.slice(0, 16).replace('T', ' ') + ' UTC' : '') + '. Depth rise understates fresh snow because snow settles, so read the miss as a comparison between sources, not as exact centimetres.';
+    sb.querySelector('thead').appendChild(el('tr', {}, ['Source and height', 'Scored', 'Waiting', 'Average miss (cm)', 'Average miss 1 day ahead', 'Average miss 3 days ahead'].map(function (c, i) { var th = el('th', { text: c }); th.style.cursor = 'default'; if (i === 0) th.className = 'rowh'; return th; })));
+    var by = {};
+    A.rows.forEach(function (r) { (by[r.source_id] = by[r.source_id] || { label: r.source, el: r.elevation_m, rows: [] }).rows.push(r); });
+    function miss(rows) { var m = rows.filter(function (r) { return r.status === 'scored' && r.forecast != null; }).map(function (r) { return Math.abs(r.forecast - r.observed_mean); }); return m.length ? (m.reduce(function (a, b) { return a + b; }, 0) / m.length).toFixed(1) : '–'; }
+    Object.keys(by).sort().forEach(function (k) {
+      var g = by[k];
+      sb.querySelector('tbody').appendChild(el('tr', {}, [
+        el('td', { class: 'rowh' }, [g.label, el('span', { class: 'sub', text: g.el + ' m' })]),
+        el('td', { text: String(g.rows.filter(function (r) { return r.status === 'scored'; }).length) }),
+        el('td', { text: String(g.rows.filter(function (r) { return r.status !== 'scored'; }).length) }),
+        el('td', { text: miss(g.rows) }),
+        el('td', { text: miss(g.rows.filter(function (r) { return r.lead_days === 1; })) }),
+        el('td', { text: miss(g.rows.filter(function (r) { return r.lead_days === 3; })) })
+      ]));
+    });
+    lg.querySelector('thead').appendChild(el('tr', {}, ['Day', 'Source', 'Days ahead', 'Forecast (cm)', 'Measured rise (cm)', 'Status'].map(function (c) { var th = el('th', { text: c }); th.style.cursor = 'default'; return th; })));
+    A.rows.slice().sort(function (a, b) { return a.target_date < b.target_date ? 1 : a.target_date > b.target_date ? -1 : 0; }).slice(0, 200).forEach(function (r) {
+      lg.querySelector('tbody').appendChild(el('tr', {}, [
+        el('td', { text: fmtDay(r.target_date) }), el('td', { text: r.source }), el('td', { text: String(r.lead_days) }),
+        el('td', { text: (r.estimated ? '~' : '') + r.forecast }),
+        el('td', { text: r.observed_mean == null ? '–' : r.observed_min === r.observed_max ? String(r.observed_mean) : r.observed_min + ' to ' + r.observed_max }),
+        el('td', { text: r.status })
+      ]));
+    });
+  }
+
+  function renderCredits() {
+    var c = document.getElementById('credits'); clear(c);
+    c.appendChild(el('p', { text: 'Sources: MeteoSwiss (open data, "Source: MeteoSwiss"), Open-Meteo.com weather data (CC BY 4.0, free for non-commercial use), MET Norway (CC BY 4.0), SLF avalanche bulletin and IMIS stations. No logins, no tracking, nothing stored in your browser.' }));
+    c.appendChild(el('p', { text: 'Forecasts are models, not promises. Check the SLF bulletin and local conditions before you ride, and never rely on this page for safety in avalanche terrain.' }));
+  }
+
+  function init() {
+    var tabs = document.getElementById('tabs');
+    METRICS.forEach(function (m) {
+      var b = el('button', { type: 'button', 'aria-pressed': m.id === state.metric ? 'true' : 'false', text: m.label });
+      b.addEventListener('click', function () {
+        state.metric = m.id;
+        Array.prototype.forEach.call(tabs.children, function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        renderMatrix();
+      });
+      tabs.appendChild(b);
+    });
+    document.getElementById('more').addEventListener('click', function () {
+      state.days = state.days === 10 ? 16 : 10;
+      this.textContent = state.days === 10 ? 'Show all 16 days' : 'Show 10 days';
+      this.setAttribute('aria-pressed', state.days === 16 ? 'true' : 'false');
+      renderMatrix();
+    });
+    renderCredits();
+    Promise.all([
+      fetch('/api/data').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
+      fetch('/api/data?part=accuracy').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    ]).then(function (res) {
+      var up = document.getElementById('updated');
+      if (!res[0] || !res[0].sources) { up.textContent = 'No data yet. The first refresh runs on the next morning schedule (about 06:30 to 07:30 Zurich time).'; return; }
+      state.latest = res[0]; state.acc = res[1];
+      var t = new Date(state.latest.generated_at);
+      up.textContent = 'Updated ' + t.toLocaleString('en-GB', { timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' Zurich time. It refreshes once each morning.';
+      var ban = document.getElementById('banners');
+      if (Date.now() - t.getTime() > 36 * 3600e3) ban.appendChild(el('div', { class: 'banner', text: 'This data is more than a day and a half old: the morning refresh may have failed.' }));
+      (state.latest.errors || []).forEach(function (e) { ban.appendChild(el('div', { class: 'banner', text: 'Could not update ' + e.group + ' this morning, so its last good data is shown if there is any.' })); });
+      renderMatrix(); renderDetail(); renderSlf(); renderAccuracy();
+    });
+  }
+  init();
+})();
+</script>
+</body>
+</html>
