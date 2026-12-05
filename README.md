@@ -6,7 +6,8 @@ scored against measured snow depth at the SLF stations Madrisa (KLO2) and Gatsch
 
 ## Layout
 - `public/index.html` – the page (vanilla JS, no build step). Reads `/api/data` and `/api/data?part=accuracy`.
-- `api/refresh.js` – daily cron function (`vercel.json`, 05:30 UTC). Fetches sources, writes `latest.json` and `accuracy_log.json` to Vercel Blob.
+- `api/refresh.js` – daily safety-net cron (`vercel.json`, 05:30 UTC) and manual trigger. Fetches sources, writes `latest.json` and `accuracy_log.json` to Vercel Blob.
+- Schedule in code: `lib/schedule.mjs` defines a refresh every 4 hours from 08:35 Zurich time (follows daylight saving). `api/data.js` starts a background refresh (`lib/ondemand.mjs`, with a 10-minute lock) when the saved data is older than the current slot, so it is driven by visitors; the daily cron covers days nobody visits.
 - `api/data.js` – read-only JSON for the page, cached 5 minutes.
 - `lib/` – `meteoswiss`, `openmeteo`, `metno`, `slf` fetchers; `series` (hourly to daily), `ride` (score), `accuracy` (log), `refresh` (orchestrator), `store` (Blob or disk).
 - `scripts/local-refresh.mjs`, `scripts/serve-local.mjs` – run the refresh into `./out` and preview the page without Vercel.
@@ -36,6 +37,6 @@ Ported from the earlier dashboard, scored per source. Start at 50; +2 per cm of 
 "Last 24 h" runs from noon the day before to noon; "while riding" is 08:00-17:00; sun, wind and gusts use 09:00-15:00 Zurich time.
 
 ## Accuracy log
-Each morning every source's snowfall forecast for 1 and 3 days ahead is saved (first one issued wins). Once the SLF station
+Every refresh every source's snowfall forecast for 1 and 3 days ahead is saved (first one issued wins). Once the SLF station
 files cover the target day, it is scored against the rise in snow depth, end of local day to end of local day, at KLO2 and KLO3.
 The SLF station files were observed not updating daily (last reading 30 Nov when checked on 4 Dec), so scoring may lag.
