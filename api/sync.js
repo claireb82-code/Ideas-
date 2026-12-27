@@ -9,6 +9,9 @@
 // The caller proves who they are with the secret sync code in the `x-sync-code`
 // header (32 hex chars, generated in the browser). Only a SHA-256 of the code is
 // used as the storage key, and the blob store is private.
+//
+// Blob usage: an idle sync is one `get`; a changed document is one `put` (+ one `get` of
+// the restore-point index). Nothing calls `list` on the hot path (see maybeBackup).
 import { createHash } from 'node:crypto';
 import { get, put, list, del, BlobPreconditionFailedError } from '@vercel/blob';
 import { clean, mergeDocs } from './_merge.js';
@@ -23,33 +26,57 @@ const sha = (code) => createHash('sha256').update(code).digest('hex');
 const pathFor = (code) => `sync/${sha(code)}.json`;
 const backupPrefix = (code) => `backups/${sha(code)}/`;
 
-// Restore points, newest first: [{ date: 'YYYY-MM-DD', pathname }]
-async function listBackups(code) {
+// Vercel Blob bills `put`, `copy` and `list` as "advanced" operations (a small monthly
+// allowance on the free plan) and `get`/`head` as cheap "simple" ones. So the hot path
+// must never `list`: the restore-point dates live in a tiny index file that is read with
+// `get`, and `list` is only a one-off fallback for a store that has no index yet.
+const indexPath = (code) => `${backupPrefix(code)}index.json`;
+const backupFile = (code, date) => `${backupPrefix(code)}${date}.json`;
+
+// Dates of existing restore points, from a listing (advanced operation: fallback only).
+async function listBackupDates(code) {
   const prefix = backupPrefix(code);
   const { blobs } = await list({ prefix, limit: 100 });
   return blobs
-    .map((b) => ({ date: b.pathname.slice(prefix.length).replace(/\.json$/, ''), pathname: b.pathname }))
-    .filter((b) => DATE_RE.test(b.date))
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
+    .map((b) => b.pathname.slice(prefix.length).replace(/\.json$/, ''))
+    .filter((d) => DATE_RE.test(d));
 }
+
+// Restore point dates, newest first. `fromIndex` is false when the index didn't exist yet
+// and the dates came from a listing instead.
+async function loadBackupDates(code) {
+  const { text } = await readDoc(indexPath(code));
+  const idx = parse(text);
+  const fromIndex = Array.isArray(idx);
+  const dates = fromIndex ? idx.filter((d) => typeof d === 'string' && DATE_RE.test(d)) : await listBackupDates(code);
+  return { dates: [...new Set(dates)].sort().reverse(), fromIndex };
+}
+
+const saveIndex = (code, dates) => put(indexPath(code), JSON.stringify(dates), {
+  access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true,
+});
 
 // Called after a change has been saved. `previousText` is the document as it was
 // *before* that change, so a restore point is a state you can go back to if the change
 // turns out to be a mistake. Never lets a backup problem break a sync.
+// Cost per call: one `get` (the index) normally; a restore point adds 2 puts (+ a del) about weekly.
 async function maybeBackup(code, previousText) {
   try {
     if (!previousText) return;
-    const backups = await listBackups(code);
+    const { dates, fromIndex } = await loadBackupDates(code);
     const today = new Date().toISOString().slice(0, 10);
-    if (backups.length) {
-      const ageDays = (Date.parse(today) - Date.parse(backups[0].date)) / 86400000;
-      if (ageDays < BACKUP_EVERY_DAYS) return;
+    const due = !dates.length || (Date.parse(today) - Date.parse(dates[0])) / 86400000 >= BACKUP_EVERY_DAYS;
+    if (!due) {
+      if (!fromIndex) await saveIndex(code, dates);   // one-off: remember what the listing found
+      return;
     }
-    await put(`${backupPrefix(code)}${today}.json`, previousText, {
+    await put(backupFile(code, today), previousText, {
       access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true,
     });
-    const stale = backups.filter((b) => b.date !== today).slice(BACKUP_KEEP - 1);
-    if (stale.length) await del(stale.map((b) => b.pathname));
+    const keep = [today, ...dates.filter((d) => d !== today)].slice(0, BACKUP_KEEP);
+    const stale = dates.filter((d) => !keep.includes(d));
+    await saveIndex(code, keep);
+    if (stale.length) await del(stale.map((d) => backupFile(code, d)));
   } catch (e) {
     console.error('backup failed', e);
   }
@@ -89,13 +116,13 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const q = req.query || {};
       if (q.backups !== undefined) {
-        const backups = await listBackups(code);
-        return res.status(200).json({ backups: backups.map((b) => ({ date: b.date })) });
+        const { dates } = await loadBackupDates(code);
+        return res.status(200).json({ backups: dates.map((date) => ({ date })) });
       }
       if (q.backup !== undefined) {
         const date = String(q.backup);
         if (!DATE_RE.test(date)) return res.status(400).json({ error: 'Bad date' });
-        const { text } = await readDoc(`${backupPrefix(code)}${date}.json`);
+        const { text } = await readDoc(backupFile(code, date));
         if (!text) return res.status(404).json({ error: 'No such restore point' });
         return res.status(200).json({ doc: parse(text) });
       }

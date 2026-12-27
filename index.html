@@ -1125,26 +1125,44 @@
     render();
   }
 
-  function scheduleSync(delay = 1200) {
+  // Every change that reaches the server is a billed write on the free Vercel Blob plan, so
+  // a burst of taps is saved once: wait SYNC_DELAY after the last change, and send straight
+  // away if the page is hidden or closed first (flushSync). Polling for the other device's
+  // changes is cheap on the server (a read, no write) but still adds up, so it's slow.
+  const SYNC_DELAY = 20000;
+  const POLL_EVERY = 5 * 60000;
+  let syncPending = false;   // a change is waiting for its delayed sync
+
+  function scheduleSync(delay = SYNC_DELAY) {
     if (!sync.code) return;
     clearTimeout(syncTimer);
+    syncPending = true;
     syncTimer = setTimeout(() => runSync(false), delay);
   }
+  function flushSync() {
+    if (!sync.code || !syncPending) return;
+    clearTimeout(syncTimer);
+    runSync(false, true);
+  }
 
-  async function runSync(manual) {
+  async function runSync(manual, leaving) {
     if (!sync.code) return;
     if (syncing) { again = true; return; }
     if (!navigator.onLine) { syncMsg = 'Offline — will sync when you’re back online'; renderSync(); return; }
     syncing = true;
+    syncPending = false;
+    clearTimeout(syncTimer);
     lastRun = Date.now();
     syncMsg = 'Syncing…';
     renderSync();
     const sentRev = rev;
     try {
+      const body = JSON.stringify({ doc: { v: 1, season: state.season, seasonUpdated: state.seasonUpdated, goals: state.goals, deleted: state.deleted } });
       const res = await fetch('/api/sync', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-sync-code': sync.code },
-        body: JSON.stringify({ doc: { v: 1, season: state.season, seasonUpdated: state.seasonUpdated, goals: state.goals, deleted: state.deleted } }),
+        body,
+        keepalive: !!leaving && body.length < 60000,   // lets the request finish while the page closes
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const { doc } = await res.json();
@@ -1248,12 +1266,13 @@
 
   /* ---------- lifecycle ---------- */
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden) { flushSync(); return; }   // leaving the app: send any waiting change now
     render();
-    if (sync.code && Date.now() - lastRun > 5000) runSync(false);
+    if (sync.code && Date.now() - lastRun > 15000) runSync(false);
   });
+  window.addEventListener('pagehide', flushSync);
   window.addEventListener('online', () => runSync(false));
-  setInterval(() => { if (!document.hidden && sync.code) runSync(false); }, 60000);
+  setInterval(() => { if (!document.hidden && sync.code) runSync(false); }, POLL_EVERY);
   // Left open overnight? Roll over to the new day (and, on Mondays, the new week).
   setInterval(() => { if (!document.hidden && todayKey() !== shownDay) render(); }, 60000);
 

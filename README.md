@@ -44,7 +44,7 @@ Sync is optional and off by default. Without it, your goals are saved only in th
 
 1. On the first device, open **Settings → Turn on sync**. This creates a private **sync code**.
 2. Tap **Share link** and open it on your other device (or paste the code under **I already have a sync code**). Goals already on that device are merged in.
-3. After that it's automatic: changes sync within a second or two, whenever you come back to the app, and when you reconnect after being offline.
+3. After that it's automatic: a change is sent about 20 seconds after you stop tapping (or straight away when you switch away from the app or close it), and the app checks for your other device's changes when you come back to it, every few minutes while it's open, and when you reconnect after being offline. If you want a change on the other device right now, use **Sync now** in Settings.
 
 How changes are combined: each goal syncs on its own and the newest edit wins. Deleting a goal deletes it everywhere. If you edit the *same* goal on two devices while both are offline, only the newer edit is kept.
 
@@ -87,6 +87,8 @@ python3 -m http.server 8000
 Then open http://localhost:8000. The app works fully except sync, which needs the `/api/sync` function. To run everything, use `npx vercel dev` (after `vercel link` and `vercel env pull`).
 
 **Deploy:** the repo is connected to a Vercel project and every push to `main` deploys automatically. Sync needs a private Vercel Blob store connected to the project, which provides the `BLOB_READ_WRITE_TOKEN` environment variable.
+
+**Blob usage:** on the free plan Vercel Blob allows about 2,000 "advanced" operations a month (`put`, `list`, `copy`), so the sync function is written to use as few as possible: a sync with nothing new is a single read, a change is one write, and nothing calls `list` on the normal path. See `CLAUDE.md` for the details.
 
 **Health check:** `GET /api/sync?health=1` confirms the function is running and can reach the store. It needs no sync code and touches no user data.
 
